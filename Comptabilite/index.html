@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f2f1ec"><title>Comptabilité — La Table</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"></head>
+<body><main class="app"><header class="topbar"><a class="brand" href="../Jeux/"><span>✳</span> LA TABLE</a><a class="back-link" href="../Jeux/">← Tous les jeux</a></header>
+<section class="intro"><p class="eyebrow">SOLO · APPRENTISSAGE</p><h1>Compta<span>.</span></h1><p>Classe les postes comptables, construis les états financiers et vérifie tes calculs.</p></section>
+<section class="game"><div class="setup"><div><label for="exercise-type">CHOISIS TON EXERCICE</label><select id="exercise-type"><option value="balance">Bilan</option><option value="income">Compte de résultat</option></select></div><button id="new-exercise" class="new-exercise">Nouvel exercice <b>↻</b></button></div>
+<div class="scorebar"><div><small>SOCIÉTÉ</small><b id="company">Atelier Boréal</b></div><div><small>EXERCICE</small><b id="round">01</b></div><div><small>SCORE</small><b id="score">0</b></div></div>
+<div class="prompt"><p id="prompt-title">Bilan · Classe chaque poste</p><p id="prompt-help">Pour chaque ligne, choisis Actif ou Passif.</p></div>
+<div id="entries" class="entries"></div><button id="validate" class="validate">Vérifier mes réponses <span>↗</span></button>
+<div id="feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+<p class="note">Jeu pédagogique : les montants et exemples sont fictifs. La présentation est simplifiée pour l’apprentissage.</p></section>
+<footer><span>LA TABLE / COMPTABILITÉ</span><span>APPRENDRE EN JOUANT</span></footer></main><script src="app.js"></script></body></html>

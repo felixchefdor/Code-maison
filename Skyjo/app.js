@@ -187,7 +187,10 @@ function processAction(playerIndex,action) {
     if(gameState.phase!=="finished")return;
     gameState=newGameState(gameState.players.map(p=>p.name));publish();return;
   }
-  if(!isPlaying()||gameState.turn!==playerIndex||gameState.pending){toast("Attends ton tour.");return;}
+  if(!isPlaying()||gameState.turn!==playerIndex){toast("Attends ton tour.");return;}
+  const resolvesDraw=action.type==="swap"||action.type==="discardAndFlip";
+  if(gameState.pending&&!resolvesDraw){toast("Termine ton choix de carte.");return;}
+  if(!gameState.pending&&resolvesDraw){toast("Pioche d’abord une carte.");return;}
   const player=gameState.players[playerIndex];
   if(action.type==="drawDeck"){
     const card=drawFromDeck();if(!card)return toast("La pioche est vide.");

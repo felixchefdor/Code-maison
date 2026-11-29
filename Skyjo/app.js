@@ -125,11 +125,15 @@ function revealSetup(player,pos) {
   if (!card || card.up || gameState.setup[player].includes(pos)) return;
   card.up=true;gameState.setup[player].push(pos);
   if (gameState.setup[0].length===2 && gameState.setup[1].length===2) {
+    const sums=gameState.players.map((p,index)=>gameState.setup[index].reduce((sum,cardIndex)=>sum+p.grid[cardIndex].value,0));
     if (gameState.starter===null) {
-      const sums=gameState.players.map((p)=>gameState.setup[gameState.players.indexOf(p)].reduce((sum,index)=>sum+p.grid[index].value,0));
       gameState.turn=sums[0]===sums[1]?Math.floor(Math.random()*2):(sums[0]>sums[1]?0:1);
-    } else gameState.turn=gameState.starter;
-    gameState.phase="play";gameState.message=`${gameState.players[gameState.turn].name} commence la manche.`;
+      gameState.phase="play";
+      gameState.message=sums[0]===sums[1]?`Égalité à ${sums[0]} points retournés : ${gameState.players[gameState.turn].name} commence au tirage au sort.`:`${gameState.players[gameState.turn].name} commence avec ${sums[gameState.turn]} points retournés, contre ${sums[1-gameState.turn]}.`;
+    } else {
+      gameState.turn=gameState.starter;gameState.phase="play";
+      gameState.message=`${gameState.players[gameState.turn].name} commence cette manche.`;
+    }
   } else gameState.message=gameState.setup[player].length===2?`Tu as retourné tes deux cartes. En attente de ${gameState.players[1-player].name}…`:`Retourne encore une carte (${gameState.setup[player].length}/2).`;
   publish();
 }

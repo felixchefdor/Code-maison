@@ -248,6 +248,7 @@ function render() {
   ui.myTotalLabel.textContent=roundOver?"MANCHE":"RÉVÉLÉ";ui.opponentTotalLabel.textContent=roundOver?"MANCHE":"RÉVÉLÉ";
   drawGrid(ui.myGrid,mine.grid,true);drawGrid(ui.opponentGrid,other.grid,false);
   const isTurn=currentTurn(),setupCount=displayState.setup?.[who]?.length||0;
+  document.body.classList.toggle("your-turn",isTurn);ui.game.classList.toggle("your-turn",isTurn);$("my-board").classList.toggle("is-my-turn",isTurn);
   ui.myTurn.className="turn-pill";ui.opponentTurn.className="turn-pill";
   if(displayState.phase==="setup"){
     ui.myTurn.textContent=setupCount<2?`RETOURNE ${2-setupCount}`:"PRÊT";
@@ -257,7 +258,7 @@ function render() {
   }else if(displayState.phase==="play"||displayState.phase==="lastTurn"){
     ui.myTurn.textContent=isTurn?"À TOI":"ATTENDS";ui.opponentTurn.textContent=isTurn?"ATTENDS":"À TOI";
     if(isTurn)ui.myTurn.classList.add("active");else ui.opponentTurn.classList.add("active");
-    ui.status.textContent=displayState.phase==="lastTurn"?`Dernier tour de ${displayState.players[displayState.turn].name}.`:isTurn?"C’est ton tour : pioche une carte.":`Au tour de ${other.name}…`;
+    ui.status.textContent=displayState.phase==="lastTurn"?`Dernier tour de ${displayState.players[displayState.turn].name}.`:isTurn?"À TOI DE JOUER · choisis une pile":"Au tour de l’autre joueur…";
     ui.help.textContent=displayState.message||"Choisis une pile pour jouer.";
   }else if(displayState.phase==="roundEnd"){
     ui.myTurn.textContent="MANCHE FINIE";ui.opponentTurn.textContent="MANCHE FINIE";

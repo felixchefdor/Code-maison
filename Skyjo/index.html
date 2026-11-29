@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f1ec">
+  <title>SKYJO — partie en ligne</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <a class="brand" href="#"><span class="brand-mark">S</span><span>SKYJO<small>TABLE EN LIGNE</small></span></a>
+      <div class="connection"><i id="connection-dot"></i><span id="connection-label">Pas de partie</span></div>
+      <button class="reset-button" id="new-game" aria-label="Nouvelle partie" title="Nouvelle partie">↻</button>
+    </header>
+
+    <section class="lobby" id="lobby">
+      <div class="hero-copy">
+        <p class="eyebrow">LE CLASSIQUE, À DISTANCE</p>
+        <h1>Un peu moins,<br><em>c’est beaucoup mieux.</em></h1>
+        <p>Débarrasse-toi des grandes valeurs, retourne les bonnes cartes et garde le score le plus bas. Ici, chacun joue sur son téléphone, autour de la même table.</p>
+        <div class="howto"><span>01</span><div><b>Retourne deux cartes</b><small>Tu es le seul à voir tes cartes cachées.</small></div><span>02</span><div><b>Échange ou révèle</b><small>Forme des colonnes pour les éliminer.</small></div></div>
+      </div>
+      <div class="lobby-card">
+        <div class="tabs"><button class="tab active" id="host-tab">Créer une partie</button><button class="tab" id="join-tab">Rejoindre</button></div>
+        <div class="form" id="host-form"><label for="host-name">Ton prénom</label><input id="host-name" maxlength="14" value="Joueur 1" autocomplete="given-name"><button class="primary" id="create-room">Créer une table <span>↗</span></button><small>Un code privé sera créé pour inviter l’autre joueur.</small></div>
+        <div class="form hidden" id="join-form"><label for="join-code">Code de la table</label><input id="join-code" maxlength="5" placeholder="Ex. K7M2Q" autocapitalize="characters"><label for="join-name">Ton prénom</label><input id="join-name" maxlength="14" value="Joueur 2" autocomplete="given-name"><button class="primary" id="join-room">Rejoindre la table <span>↗</span></button><small>Demande le code à la personne qui a créé la partie.</small></div>
+        <p class="error" id="error-message" role="status"></p>
+      </div>
+    </section>
+
+    <section class="game hidden" id="game">
+      <div class="game-top"><div><p class="eyebrow">PARTIE <span class="room-code" id="room-code"></span></p><h2 id="game-title">SKYJO à deux</h2></div><div class="top-actions"><button class="share-button" id="share-room">Inviter <span>↗</span></button><button class="rules-button" id="rules-button">Règles</button></div></div>
+      <div class="scorebar"><div class="score-player"><i class="dot coral"></i><span id="score-name-one">Joueur 1</span><b id="score-one">0</b></div><span class="round-label">MANCHE <b id="round-number">1</b></span><div class="score-player"><i class="dot blue"></i><span id="score-name-two">Joueur 2</span><b id="score-two">0</b></div></div>
+
+      <section class="board opponent-board" id="opponent-board">
+        <div class="board-header"><div><span class="player-dot blue"></span><strong id="opponent-name">En attente…</strong><small id="opponent-status">ADVERSAIRE</small></div><span class="turn-pill" id="opponent-turn">EN ATTENTE</span></div>
+        <div class="grid opponent-grid" id="opponent-grid"></div>
+      </section>
+
+      <section class="center-area">
+        <div class="status-message" id="status-message">Partage le code pour commencer.</div>
+        <div class="piles">
+          <button class="pile draw-pile" id="draw-pile" disabled><span class="deck-back"><i>SKYJO</i><b>↗</b></span><small>PIOCHE <b id="draw-count">—</b></small></button>
+          <div class="pile discard-pile"><div class="discard-caption">DÉFAUSSE</div><div class="discard-card card-face" id="discard-top">—</div><small>CARTE VISIBLE</small></div>
+          <div class="drawn-area hidden" id="drawn-area"><span class="drawn-label">TA CARTE</span><div class="drawn-card card-face" id="drawn-card"></div><div class="drawn-actions" id="drawn-actions"></div></div>
+        </div>
+        <div class="turn-help" id="turn-help"></div>
+      </section>
+
+      <section class="board my-board" id="my-board">
+        <div class="board-header"><div><span class="player-dot coral"></span><strong id="my-name">Moi</strong><small>TA GRILLE · 12 CARTES</small></div><span class="turn-pill" id="my-turn">EN ATTENTE</span></div>
+        <div class="grid my-grid" id="my-grid"></div>
+      </section>
+      <div class="activity"><span class="activity-star">✳</span><span id="activity-text">La partie est prête.</span><time id="activity-time">--:--</time></div>
+      <p class="footnote">Prototype non officiel · Partie à deux joueurs</p>
+    </section>
+    <footer><span>SKYJO / TABLE EN LIGNE</span><span>LE PLUS PETIT SCORE GAGNE</span></footer>
+  </main>
+  <div class="modal hidden" id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title"><div class="modal-card"><button class="modal-close" id="close-rules" aria-label="Fermer">×</button><p class="eyebrow">COMMENT JOUER</p><h2 id="rules-title">Les règles en bref</h2><ol><li>Chaque joueur a 12 cartes en grille et en retourne deux au début.</li><li>À ton tour, prends la carte visible ou pioche une carte cachée.</li><li>Échange-la avec une carte de ta grille, ou défausse-la et retourne une carte cachée.</li><li>Trois valeurs identiques dans une colonne ? Toute la colonne disparaît.</li><li>Quand une grille est entièrement révélée, l’autre joueur joue un dernier tour. Le plus petit total gagne la manche.</li><li>La partie se termine dès qu’un joueur atteint 100 points. Le plus petit total gagne.</li></ol><button class="primary modal-ok" id="close-rules-bottom">Compris</button></div></div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

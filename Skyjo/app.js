@@ -16,6 +16,7 @@ const ui = {
 const TOTAL_CARDS = 150;
 let peer = null, connection = null, role = null, roomCode = "", playerName = "", otherName = "";
 let gameState = null, displayState = null, selectedAction = "", toastTimer;
+let celebrationSequence=0,lastCelebrationId=0;
 
 function switchTab(tab) {
   const host = tab === "host";
@@ -45,6 +46,35 @@ function setConnection(text,live=false) { ui.connection.textContent=text; ui.dot
 function tick() { ui.activityTime.textContent=new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit"}).format(new Date()); }
 function toast(message) { ui.toast.textContent=message; ui.toast.classList.add("visible"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>ui.toast.classList.remove("visible"),2200); }
 function setActivity(message) { if (!gameState) return; gameState.message=message; ui.activity.textContent=message; tick(); }
+function launchFireworks(columns=1) {
+  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");if(!ctx)return;
+  canvas.id="fireworks-overlay";document.body.append(canvas);
+  const width=window.innerWidth,height=window.innerHeight,dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=width*dpr;canvas.height=height*dpr;canvas.style.width=`${width}px`;canvas.style.height=`${height}px`;ctx.scale(dpr,dpr);ctx.globalCompositeOperation="lighter";
+  const colors=["#f7d65d","#ee8065","#80c9a0","#8fc7e2","#b5a0dc","#f19bc0"],particles=[];
+  const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const burstCount=Math.max(1,Math.min(columns,reduced?1:4));
+  for(let burst=0;burst<burstCount;burst++){
+    const cx=width*(burstCount===1?0.5:.18+(burst+.5)*.64/burstCount)+(Math.random()-.5)*40;
+    const cy=height*(.24+Math.random()*.25),color=colors[Math.floor(Math.random()*colors.length)];
+    const count=reduced?22:58;
+    for(let i=0;i<count;i++){
+      const angle=(Math.PI*2*i/count)+(Math.random()-.5)*.08,speed=1.2+Math.random()*(reduced?2.2:4.1);
+      particles.push({x:cx,y:cy,px:cx,py:cy,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:reduced?38:58+Math.random()*28,maxLife:reduced?38:86,r:1.2+Math.random()*1.7,color});
+    }
+  }
+  let frame=0;
+  function animate(){
+    ctx.clearRect(0,0,width,height);let alive=false;frame++;
+    for(const p of particles){
+      if(p.life<=0)continue;alive=true;p.px=p.x;p.py=p.y;p.x+=p.vx;p.y+=p.vy;p.vx*=.985;p.vy=p.vy*.985+.045;p.life--;
+      ctx.globalAlpha=Math.max(0,p.life/p.maxLife);ctx.strokeStyle=p.color;ctx.lineWidth=p.r;ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(p.x,p.y);ctx.stroke();
+      ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r*.65,0,Math.PI*2);ctx.fill();
+    }
+    if(alive&&frame<130)requestAnimationFrame(animate);else canvas.remove();
+  }
+  requestAnimationFrame(animate);
+}
 function activeRole() { return role === "host" ? 0 : 1; }
 function currentTurn() { return displayState?.turn === activeRole(); }
 function isPlaying() { return displayState && (displayState.phase === "play" || displayState.phase === "lastTurn"); }
@@ -59,7 +89,7 @@ function makeView(index) {
     grid:player.grid.map(card=>card ? (p===index || card.up ? {...card} : {id:null,value:null,up:false}) : null),
   }));
   const pending=gameState.pending && (gameState.pending.player===index || gameState.pending.source==="discard") ? {...gameState.pending} : null;
-  return {round:gameState.round,players,deckCount:gameState.deck.length,discardTop:gameState.discard.at(-1)||null,phase:gameState.phase,turn:gameState.turn,ender:gameState.ender,starter:gameState.starter,setup:gameState.setup.map((list)=>[...list]),pending,message:gameState.message,winner:gameState.winner||null,roundTotals:gameState.roundTotals||null};
+  return {round:gameState.round,players,deckCount:gameState.deck.length,discardTop:gameState.discard.at(-1)||null,phase:gameState.phase,turn:gameState.turn,ender:gameState.ender,starter:gameState.starter,setup:gameState.setup.map((list)=>[...list]),pending,message:gameState.message,winner:gameState.winner||null,roundTotals:gameState.roundTotals||null,celebration:gameState.celebration||null};
 }
 function publish() {
   if (!gameState) return;
@@ -160,7 +190,7 @@ function clearTriples(playerIndex) {
 function allRevealed(playerIndex) { return gameState.players[playerIndex].grid.every((card)=>card===null||card.up); }
 function finishRound() {
   gameState.players.forEach((player)=>player.grid.forEach((card)=>{if(card)card.up=true;}));
-  for(let p=0;p<2;p++)clearTriples(p);
+  let removed=0;for(let p=0;p<2;p++)removed+=clearTriples(p);
   const totals=gameState.players.map((player)=>player.grid.reduce((sum,card)=>sum+(card?card.value:0),0));
   let endScore=totals[gameState.ender];
   if(endScore>0 && totals.some((score,index)=>index!==gameState.ender&&score<=endScore)) endScore*=2;
@@ -170,15 +200,17 @@ function finishRound() {
   const reached=gameState.players.some((player)=>player.score>=100);
   if(reached){gameState.phase="finished";gameState.winner=gameState.players[0].score===gameState.players[1].score?"Égalité !":gameState.players[0].score<gameState.players[1].score?gameState.players[0].name:gameState.players[1].name;gameState.message=`Partie terminée : ${gameState.winner} gagne !`;}
   else {gameState.phase="roundEnd";gameState.message=`Manche terminée : ${gameState.players[0].name} ${totals[0]} pts · ${gameState.players[1].name} ${totals[1]} pts.`;}
+  return removed;
 }
 function endTurn(playerIndex) {
   gameState.pending=null;selectedAction="";
-  const removed=clearTriples(playerIndex);
+  let removed=clearTriples(playerIndex);
   if(gameState.phase==="play"&&allRevealed(playerIndex)){
     gameState.phase="lastTurn";gameState.ender=playerIndex;gameState.turn=1-playerIndex;
     gameState.message=`${gameState.players[playerIndex].name} a terminé sa grille. ${gameState.players[1-playerIndex].name} joue un dernier tour.`;
-  }else if(gameState.phase==="lastTurn"&&playerIndex!==gameState.ender){finishRound();}
+  }else if(gameState.phase==="lastTurn"&&playerIndex!==gameState.ender){removed+=finishRound();}
   else {gameState.turn=1-playerIndex;gameState.message=removed?`${removed} colonne${removed>1?"s":""} éliminée${removed>1?"s":""} ! ${gameState.players[gameState.turn].name}, à toi.`:`${gameState.players[gameState.turn].name}, à toi de jouer.`;}
+  if(removed)gameState.celebration={id:++celebrationSequence,columns:removed};
 }
 function processAction(playerIndex,action) {
   if(!gameState||!action)return;
@@ -237,6 +269,7 @@ function drawGrid(container,grid,own) {
 function visibleTotal(player) { return player.grid.reduce((sum,card)=>sum+(card&&card.up?card.value:0),0); }
 function render() {
   if(!displayState)return;
+  if(displayState.celebration?.id>lastCelebrationId){lastCelebrationId=displayState.celebration.id;launchFireworks(displayState.celebration.columns);}
   const mine=getMyPlayer(),other=getOtherPlayer(),who=activeRole();
   ui.scoreNameOne.textContent=displayState.players[0].name;ui.scoreNameTwo.textContent=displayState.players[1].name;
   ui.scoreOne.textContent=displayState.players[0].score;ui.scoreTwo.textContent=displayState.players[1].score;

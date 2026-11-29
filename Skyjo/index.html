@@ -35,7 +35,7 @@
     </section>
 
     <section class="game hidden" id="game">
-      <div class="game-top"><div><p class="eyebrow">PARTIE <span class="room-code" id="room-code"></span></p><h2 id="game-title">SKYJO à deux</h2></div><div class="top-actions"><button class="share-button" id="share-room">Inviter <span>↗</span></button><button class="rules-button" id="rules-button">Règles</button></div></div>
+      <div class="game-top"><div><p class="eyebrow">PARTIE EN LIGNE</p><h2 id="game-title">SKYJO à deux</h2><button class="room-code" id="copy-code"><span id="room-code">-----</span><small>⧉ COPIER LE CODE</small></button></div><div class="top-actions"><button class="share-button" id="share-room">Inviter <span>↗</span></button><button class="rules-button" id="rules-button">Règles</button></div></div>
       <div class="scorebar"><div class="score-player"><i class="dot coral"></i><span id="score-name-one">Joueur 1</span><b id="score-one">0</b></div><span class="round-label">MANCHE <b id="round-number">1</b></span><div class="score-player"><i class="dot blue"></i><span id="score-name-two">Joueur 2</span><b id="score-two">0</b></div></div>
 
       <section class="board opponent-board" id="opponent-board">
@@ -63,6 +63,7 @@
     <footer><span>SKYJO / TABLE EN LIGNE</span><span>LE PLUS PETIT SCORE GAGNE</span></footer>
   </main>
   <div class="modal hidden" id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title"><div class="modal-card"><button class="modal-close" id="close-rules" aria-label="Fermer">×</button><p class="eyebrow">COMMENT JOUER</p><h2 id="rules-title">Les règles en bref</h2><ol><li>Chaque joueur a 12 cartes en grille et en retourne deux au début.</li><li>À ton tour, prends la carte visible ou pioche une carte cachée.</li><li>Échange-la avec une carte de ta grille, ou défausse-la et retourne une carte cachée.</li><li>Trois valeurs identiques dans une colonne ? Toute la colonne disparaît.</li><li>Quand une grille est entièrement révélée, l’autre joueur joue un dernier tour. Le plus petit total gagne la manche.</li><li>La partie se termine dès qu’un joueur atteint 100 points. Le plus petit total gagne.</li></ol><button class="primary modal-ok" id="close-rules-bottom">Compris</button></div></div>
+  <div class="modal hidden" id="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-title"><div class="modal-card share-modal-card"><button class="modal-close" id="close-share" aria-label="Fermer">×</button><p class="eyebrow">INVITER UN JOUEUR</p><h2 id="share-title">Partager le code</h2><div class="share-code-display" id="share-code-display">-----</div><button class="whatsapp-action" id="whatsapp-share"><span class="whatsapp-icon">◉</span> Envoyer avec WhatsApp <b>↗</b></button><button class="copy-action" id="copy-code-modal">Copier le code</button><small>Le message WhatsApp contiendra uniquement le code.</small></div></div>
   <div class="toast" id="toast" role="status"></div>
   <script src="app.js"></script>
 </body>

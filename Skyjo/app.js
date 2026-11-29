@@ -295,10 +295,18 @@ function onGridClick(pos) {
 ui.drawPile.onclick=()=>{if(canAct())sendAction({type:"drawDeck"});};
 ui.discardTop.onclick=()=>{if(canAct())sendAction({type:"drawDiscard"});};
 
-$("share-room").onclick=async()=>{
-  const data={title:"Ma table SKYJO",text:`Rejoins ma partie SKYJO avec le code ${roomCode}`};
-  try{if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(roomCode);toast(`Code copié : ${roomCode}`);}}catch{/* partage refermé */}
-};
+const shareModal=$("share-modal");
+function openShare(){ $("share-code-display").textContent=roomCode;shareModal.classList.remove("hidden"); }
+async function copyRoomCode(){
+  try{await navigator.clipboard.writeText(roomCode);toast(`Code copié : ${roomCode}`);}
+  catch{const field=document.createElement("textarea");field.value=roomCode;field.style.position="fixed";field.style.opacity="0";document.body.append(field);field.select();const copied=document.execCommand("copy");field.remove();toast(copied?`Code copié : ${roomCode}`:"Copie impossible : sélectionne le code.");}
+}
+$("share-room").onclick=openShare;
+$("copy-code").onclick=copyRoomCode;
+$("copy-code-modal").onclick=copyRoomCode;
+$("whatsapp-share").onclick=()=>{if(!roomCode)return;window.open(`https://wa.me/?text=${encodeURIComponent(roomCode)}`,"_blank","noopener,noreferrer");shareModal.classList.add("hidden");};
+$("close-share").onclick=()=>shareModal.classList.add("hidden");
+shareModal.onclick=(event)=>{if(event.target===shareModal)shareModal.classList.add("hidden");};
 function nextRoundOrRestart() {
   if(displayState?.phase==="roundEnd")sendAction({type:"nextRound"});
   else if(displayState?.phase==="finished")sendAction({type:"restart"});

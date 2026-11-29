@@ -7,6 +7,7 @@ const ui = {
   round: $("round-number"), myGrid: $("my-grid"), opponentGrid: $("opponent-grid"),
   myName: $("my-name"), opponentName: $("opponent-name"), scoreNameOne: $("score-name-one"), scoreNameTwo: $("score-name-two"),
   myTurn: $("my-turn"), opponentTurn: $("opponent-turn"), opponentStatus: $("opponent-status"),
+  myTotal: $("my-live-total"), opponentTotal: $("opponent-live-total"), myTotalLabel: $("my-total-label"), opponentTotalLabel: $("opponent-total-label"),
   drawPile: $("draw-pile"), drawCount: $("draw-count"), discardTop: $("discard-top"),
   status: $("status-message"), help: $("turn-help"), drawnArea: $("drawn-area"), drawnCard: $("drawn-card"), drawnActions: $("drawn-actions"),
   activity: $("activity-text"), activityTime: $("activity-time"), toast: $("toast"),
@@ -233,6 +234,7 @@ function cardElement(card,pos,own) {
 function drawGrid(container,grid,own) {
   container.replaceChildren();grid.forEach((card,pos)=>container.append(cardElement(card,pos,own)));
 }
+function visibleTotal(player) { return player.grid.reduce((sum,card)=>sum+(card&&card.up?card.value:0),0); }
 function render() {
   if(!displayState)return;
   const mine=getMyPlayer(),other=getOtherPlayer(),who=activeRole();
@@ -240,6 +242,10 @@ function render() {
   ui.scoreOne.textContent=displayState.players[0].score;ui.scoreTwo.textContent=displayState.players[1].score;
   ui.round.textContent=displayState.round;ui.opponentName.textContent=other.name||"En attente…";
   ui.opponentStatus.textContent=other.name?"ADVERSAIRE":"EN ATTENTE";
+  const roundOver=displayState.phase==="roundEnd"||displayState.phase==="finished";
+  const currentTotals=roundOver&&displayState.roundTotals?displayState.roundTotals:displayState.players.map(visibleTotal);
+  ui.myTotal.innerHTML=`${currentTotals[who]} <i>pts</i>`;ui.opponentTotal.innerHTML=`${currentTotals[1-who]} <i>pts</i>`;
+  ui.myTotalLabel.textContent=roundOver?"MANCHE":"RÉVÉLÉ";ui.opponentTotalLabel.textContent=roundOver?"MANCHE":"RÉVÉLÉ";
   drawGrid(ui.myGrid,mine.grid,true);drawGrid(ui.opponentGrid,other.grid,false);
   const isTurn=currentTurn(),setupCount=displayState.setup?.[who]?.length||0;
   ui.myTurn.className="turn-pill";ui.opponentTurn.className="turn-pill";

@@ -41,7 +41,7 @@ function makeRound(round, scores, names, starter=null) {
   return {round,players,deck,discard,phase:"setup",turn:null,ender:null,starter,setup:[[],[]],pending:null,message:"Retourne deux cartes de ta grille pour commencer."};
 }
 function newGameState(names) { return makeRound(1,[0,0],names); }
-function roomId(code) { return `skyjo-${code.toLowerCase()}`; }
+function roomId(code) { return `skyjo-${code.split("-").at(-1).toLowerCase()}`; }
 function setConnection(text,live=false) { ui.connection.textContent=text; ui.dot.classList.toggle("connected",live); }
 function tick() { ui.activityTime.textContent=new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit"}).format(new Date()); }
 function toast(message) { ui.toast.textContent=message; ui.toast.classList.add("visible"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>ui.toast.classList.remove("visible"),2200); }
@@ -130,7 +130,7 @@ function showPeerError(err) {
 
 ui.create.onclick=()=>{
   if (!window.Peer) return ui.error.textContent="La connexion n’a pas chargé. Recharge la page.";
-  playerName=$("host-name").value.trim().slice(0,14)||"Joueur 1"; otherName=""; role="host"; roomCode=Math.random().toString(36).slice(2,7).toUpperCase();
+  playerName=$("host-name").value.trim().slice(0,14)||"Joueur 1"; otherName=""; role="host"; roomCode=`SK-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
   gameState=newGameState([playerName,"Joueur 2"]); displayState=makeView(0); ui.create.disabled=true; setConnection("Création de la table…");
   peer=new Peer(roomId(roomCode));
   peer.on("open",()=>{ui.error.textContent="";showGame();render();setConnection("En attente du deuxième joueur",false);ui.create.disabled=false;});
@@ -138,8 +138,8 @@ ui.create.onclick=()=>{
 };
 ui.join.onclick=()=>{
   if (!window.Peer) return ui.error.textContent="La connexion n’a pas chargé. Recharge la page.";
-  roomCode=$("join-code").value.trim().toUpperCase(); playerName=$("join-name").value.trim().slice(0,14)||"Joueur 2"; role="guest";
-  if (!/^[A-Z0-9]{5}$/.test(roomCode)) return ui.error.textContent="Entre le code de 5 caractères affiché chez l’autre joueur.";
+  const rawCode=$("join-code").value.trim().toUpperCase();playerName=$("join-name").value.trim().slice(0,14)||"Joueur 2";role="guest";
+  if(/^[A-Z0-9]{5}$/.test(rawCode))roomCode=`SK-${rawCode}`;else if(/^SK-[A-Z0-9]{5}$/.test(rawCode))roomCode=rawCode;else return ui.error.textContent="Entre un code SKYJO au format SK-ABCDE.";
   ui.join.disabled=true;setConnection("Connexion à la table…");peer=new Peer();
   peer.on("open",()=>attachConnection(peer.connect(roomId(roomCode),{reliable:true})));peer.on("error",(err)=>{ui.join.disabled=false;showPeerError(err);});
 };
@@ -366,5 +366,6 @@ const nextObserver=new MutationObserver(()=>{
 nextObserver.observe($("turn-help"),{childList:true,subtree:true,characterData:true});
 
 $("new-game").onclick=()=>{if(peer)peer.destroy();location.reload();};
-$("join-code").addEventListener("input",event=>{event.target.value=event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,5);});
+$("join-code").addEventListener("input",event=>{event.target.value=event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,"").replace(/--+/g,"-").slice(0,8);});
+const inviteCode=new URLSearchParams(location.search).get("code");if(inviteCode){setTab("join");$("join-code").value=inviteCode.toUpperCase();}
 const rulesModal=$("rules-modal");$("rules-button").onclick=()=>rulesModal.classList.remove("hidden");$("close-rules").onclick=()=>rulesModal.classList.add("hidden");$("close-rules-bottom").onclick=()=>rulesModal.classList.add("hidden");rulesModal.onclick=(event)=>{if(event.target===rulesModal)rulesModal.classList.add("hidden");};

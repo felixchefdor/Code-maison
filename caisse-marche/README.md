@@ -7,9 +7,11 @@ Petite application web installable conçue pour encaisser rapidement au marché.
 1. Appuyer sur « Étal » et ajouter les références. « Terminer » revient à la caisse.
 2. Choisir un produit au kilo, saisir son poids en grammes (par exemple 1578 pour 1 578 g) : le prix est calculé avec le tarif au kilo. Pour un produit à l’unité ou à la botte, saisir le nombre voulu ou utiliser les boutons + et −. Le prix est arrondi au multiple de 10 centimes le plus proche.
 3. Ajouter les lignes au panier. Ajuster leur quantité ou les supprimer.
-4. Choisir ou créer un lieu de marché, puis associer les produits vendus à cet endroit. Le total apparaît sous le panier ; appuyer sur « Client suivant » enregistre la vente et prépare la suivante.
+4. Avant la première vente d’une journée, choisir ou créer le lieu du marché et appuyer sur « Ouvrir le marché ». La date et l’heure sont enregistrées automatiquement. Associer les produits vendus à cet endroit. Le total apparaît sous le panier ; appuyer sur « Client suivant » enregistre la vente et prépare la suivante.
 
 À la clôture du marché, le récapitulatif s’ouvre automatiquement. Il affiche le nombre de clients servis (une vente encaissée compte pour un client), le chiffre d’affaires, les quantités vendues et des classements par chiffre d’affaires, volume et marge brute. La marge brute nécessite un coût d’achat renseigné pour chaque produit ; elle ne tient pas compte des frais fixes. Les ventes enregistrées avant la saisie des poids conservent leurs données historiques. Le bilan d’un marché et tout l’historique peuvent être exportés en CSV, ouvrable dans Excel. Les ventes sont conservées localement sur le téléphone et ne font pas partie du fichier de partage des étals. Une vente peut être annulée depuis son bilan.
+
+Le panier et la quantité en cours sont sauvegardés automatiquement sur le téléphone. Si tu quittes la page avec un marché ouvert ou un panier en cours, le navigateur affiche sa confirmation standard ; si tu quittes, le brouillon sera restauré à la prochaine ouverture. Tu peux aussi vider le panier avant de quitter.
 
 ## Publications
 

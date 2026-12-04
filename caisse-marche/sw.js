@@ -1,4 +1,4 @@
-const CACHE='caisse-marche-stable-33375a00d81b';
+const CACHE='caisse-marche-stable-150eecdcf4bd';
 const FILES=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon-v2.svg','./icon-192-v2.png','./icon-512-v2.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('caisse-marche-stable-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f0ff">
+  <meta name="description" content="Un jeu pour s’entraîner aux additions, du calcul mental aux nombres jusqu’à 1 000.">
+  <title>Maths — La Table</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar"><a class="brand" href="../Jeux/"><span>✳</span> LA TABLE</a><a class="back-link" href="../Jeux/">← Tous les jeux</a></header>
+    <section class="intro"><p class="eyebrow">SOLO · CALCUL</p><h1>Maths<span>.</span></h1><p>Enchaîne les additions, trouve le nombre manquant et bats ton meilleur score. Les exercices sont générés à l’infini.</p></section>
+    <section class="game" aria-label="Jeu d’additions">
+      <div class="setup">
+        <label>DIFFICULTÉ<select id="difficulty"><option value="10">Sommes jusqu’à 10</option><option value="20">Sommes jusqu’à 20</option><option value="100" selected>Sommes jusqu’à 100</option><option value="1000">Sommes jusqu’à 1 000</option><option value="mixed">Mélange des niveaux</option></select></label>
+        <label>EXERCICE<select id="exercise-mode"><option value="mental">Calculer la somme</option><option value="missing">Trouver le nombre manquant</option><option value="mixed">Mélange des exercices</option></select></label>
+        <label>SESSION<select id="session-length"><option value="10">10 questions</option><option value="20">20 questions</option><option value="0">Sans limite</option></select></label>
+      </div>
+      <div class="scorebar"><div><small>QUESTION</small><b id="question-count">01 / 10</b></div><div><small>SCORE</small><b id="score">0</b></div><div><small>SÉRIE</small><b id="streak">0 🔥</b></div><div><small>RÉUSSITE</small><b id="accuracy">—</b></div></div>
+      <div class="progress-track" aria-label="Progression"><div id="progress" class="progress"></div></div>
+      <section class="exercise" aria-labelledby="exercise-title">
+        <p id="exercise-title" class="exercise-label">À toi de jouer</p>
+        <div id="equation" class="equation" aria-live="polite"></div>
+        <label class="answer-label" for="answer">TA RÉPONSE</label>
+        <div class="answer-row"><input id="answer" type="number" inputmode="numeric" step="1" autocomplete="off" placeholder="?" aria-describedby="hint feedback"><button id="check" class="check-btn" type="button">Vérifier <span>↗</span></button></div>
+        <p id="hint" class="hint">Tu peux répondre avec le clavier, puis appuyer sur Entrée.</p>
+      </section>
+      <div id="feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+      <button id="next" class="next-btn hidden" type="button">Question suivante <span>→</span></button>
+      <section id="summary" class="summary hidden" role="status" aria-live="polite"></section>
+    </section>
+    <footer><span>LA TABLE / MATHS</span><span>UNE ADDITION APRÈS L’AUTRE</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6ef">
+  <title>Balance optique — Lecture de balance</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="reconnaissance.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M8 12h8"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 6h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm13 4 5-3v10l-5-3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-4 4 3 4-5 5 5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7Z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 2 5.3M4 5v7h7"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="page masthead-content">
+      <div class="brand">
+        <span class="brand-mark"><svg class="icon"><use href="#i-scan"/></svg></span>
+        <span>Balance optique</span>
+      </div>
+      <span class="local-label"><svg class="icon"><use href="#i-lock"/></svg>Traitement local</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="intro">
+      <h1>Lecture de balance</h1>
+      <p>Cadrez l’écran de votre balance pour lire et vérifier son affichage.</p>
+    </div>
+
+    <div class="dashboard">
+      <section class="card camera-card" aria-labelledby="camera-title">
+        <header class="card-header">
+          <h2 id="camera-title"><svg class="icon"><use href="#i-camera"/></svg> Vue caméra</h2>
+          <div class="header-actions">
+            <button type="button" class="button subtle square" id="reset-frame" title="Recentrer le cadre" aria-label="Recentrer le cadre" hidden><svg class="icon"><use href="#i-reset"/></svg></button>
+            <button type="button" class="button subtle overlay-toggle" id="guides" aria-pressed="true" title="Afficher ou masquer les repères de détection"><svg class="icon"><use href="#i-eye"/></svg> Repères</button>
+          </div>
+        </header>
+        <div class="viewport" id="viewport">
+          <div class="scene" id="scene">
+            <canvas id="source-canvas" role="img" aria-label="Image de la balance analysée"></canvas>
+            <video id="source-video" autoplay muted playsinline aria-label="Flux vidéo de la caméra" hidden></video>
+            <div class="crop-frame" id="crop-frame" tabindex="0" role="group" aria-label="Zone de lecture ajustable" aria-describedby="frame-help">
+              <span class="crop-corner top-left" data-corner="nw" aria-hidden="true"></span>
+              <span class="crop-corner top-right" data-corner="ne" aria-hidden="true"></span>
+              <span class="crop-corner bottom-left" data-corner="sw" aria-hidden="true"></span>
+              <span class="crop-corner bottom-right" data-corner="se" aria-hidden="true"></span>
+              <canvas id="guide-canvas" aria-hidden="true"></canvas>
+            </div>
+          </div>
+          <div class="view-top">
+            <span class="source-tag" id="source-tag"><span></span><span id="source-label">Démonstration</span></span>
+            <button class="view-button square" id="pause" type="button" title="Figer l’image" aria-label="Figer l’image" hidden><svg class="icon"><use id="pause-icon" href="#i-pause"/></svg></button>
+          </div>
+          <div class="view-bottom">
+            <span class="view-label"><svg class="icon"><use href="#i-scan"/></svg> Zone de lecture</span>
+            <button class="view-button" id="example" type="button"><span id="example-label">Autre exemple</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+          </div>
+        </div>
+        <div class="camera-controls">
+          <button type="button" class="button primary" id="camera-button"><svg class="icon"><use id="camera-icon" href="#i-camera"/></svg><span id="camera-label">Activer la caméra</span></button>
+          <label class="button secondary photo-button" for="photo"><svg class="icon"><use href="#i-image"/></svg> Importer une photo
+            <input id="photo" type="file" accept="image/*" aria-label="Importer une photo">
+          </label>
+          <button type="button" class="button secondary" id="save-frame" hidden><svg class="icon"><use id="save-frame-icon" href="#i-scan"/></svg><span id="save-frame-label">Mémoriser le cadre</span></button>
+        </div>
+        <p class="frame-help" id="frame-help"><svg class="icon"><use href="#i-info"/></svg><span>Déplacez le cadre ou tirez ses coins pour isoler les chiffres du poids.<span class="visually-hidden"> Utilisez les flèches pour déplacer le cadre et Maj plus les flèches pour le redimensionner.</span></span></p>
+        <p class="notice" id="notice" role="status" hidden></p>
+      </section>
+
+      <div class="analysis-panel">
+        <section class="card reading-card" aria-labelledby="reading-title">
+          <header class="reading-header">
+            <h2 id="reading-title">Mesure lue</h2>
+            <button class="button square copy-button" id="copy" type="button" title="Copier la mesure" aria-label="Copier la mesure" disabled><svg class="icon"><use id="copy-icon" href="#i-copy"/></svg></button>
+          </header>
+          <div class="measure" id="measure"><output id="reading" aria-label="Valeur lue" aria-live="off">—</output><span id="unit">kg</span></div>
+          <div class="reading-state">
+            <span id="reading-badge" class="reading-badge"><span></span><span id="reading-status">Recherche en cours</span></span>
+            <label id="unit-control" class="unit-control" hidden>
+              <span class="visually-hidden">Unité à associer manuellement à la mesure</span>
+              <select id="unit-select" title="Unité à associer à la mesure">
+                <option value="">Unité · —</option>
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+                <option value="lb">lb</option>
+                <option value="oz">oz</option>
+              </select>
+            </label>
+          </div>
+          <div class="score">
+            <div class="score-label"><span>Score de reconnaissance</span><strong id="score-text">—</strong></div>
+            <div class="score-track" id="score-meter" role="meter" aria-label="Score de reconnaissance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="score-fill"></span></div>
+          </div>
+          <span class="visually-hidden" id="announcement" role="status"></span>
+        </section>
+
+        <section class="card pipeline-card" aria-labelledby="pipeline-title">
+          <header class="card-header">
+            <h2 id="pipeline-title"><svg class="icon"><use href="#i-scan"/></svg> Analyse de l’image</h2>
+            <span class="live-label" id="live-label"><span></span> Image test</span>
+          </header>
+          <ol class="pipeline">
+            <li>
+              <span class="step-number">1</span>
+              <div class="step-text"><h3>Recadrage</h3><p id="crop-description">Zone sélectionnée</p></div>
+              <canvas id="crop-preview" class="preview" width="124" height="62" role="img" aria-label="Zone de lecture avant traitement"></canvas>
+            </li>
+            <li>
+              <span class="step-number">2</span>
+              <div class="step-text"><h3>Contraste</h3><p id="mask-description">Pixels des chiffres isolés</p></div>
+              <canvas id="mask-preview" class="preview" width="124" height="62" role="img" aria-label="Pixels retenus après seuillage"></canvas>
+            </li>
+            <li>
+              <span class="step-number">3</span>
+              <div class="step-text"><h3>Reconnaissance</h3><p id="result-description">Recherche des caractères</p></div>
+              <canvas id="result-preview" class="preview" width="124" height="62" role="img" aria-label="Chiffres délimités et classés"></canvas>
+            </li>
+          </ol>
+        </section>
+      </div>
+
+      <section class="card details-card" aria-labelledby="details-title">
+        <header class="card-header">
+          <h2 id="details-title">Caractères détectés</h2>
+          <span class="details-label">Afficheur à 7 segments</span>
+        </header>
+        <div class="characters" id="characters"><p>Les caractères reconnus apparaîtront ici.</p></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

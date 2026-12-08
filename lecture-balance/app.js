@@ -3,7 +3,8 @@
 const { analyze, drawDigit, clamp } = LectureBalance;
 const byId = id => document.getElementById(id);
 const elements = Object.fromEntries([
-  "viewport", "scene", "source-canvas", "source-video", "crop-frame", "guide-canvas", "guides", "reset-frame",
+  "viewport", "scene", "source-image", "source-canvas", "source-video", "crop-frame", "guide-canvas", "guides", "reset-frame",
+  "view-settings", "rotate-view", "view-angle", "mirror-view", "camera-facing",
   "source-tag", "source-label", "pause", "pause-icon", "example", "example-label", "camera-button", "camera-icon",
   "camera-label", "photo", "save-frame", "save-frame-icon", "save-frame-label", "notice", "measure", "reading", "unit", "unit-control", "unit-select", "reading-badge",
   "reading-status", "score-text", "score-meter", "score-fill", "copy", "copy-icon", "announcement", "live-label",
@@ -29,11 +30,14 @@ const demoHeight = 600;
 const demoFrame = { x: .30, y: .449, w: .399, h: .238 };
 const cameraFrame = { x: .20, y: .36, w: .60, h: .28 };
 const frameStorageKey = "balance-optique.camera-frame.v1";
+const cameraSettingsKey = "balance-optique.camera-view.v1";
+const uprightView = { turns: 0, mirrored: false };
 const state = {
   source: "demo",
   width: demoWidth,
   height: demoHeight,
   frame: { ...demoFrame },
+  view: uprightView,
   example: 0,
   sequence: 0,
   stream: null,
@@ -44,7 +48,8 @@ const state = {
   stable: false,
   repeat: 0,
   videoTime: -1,
-  savedFrames: loadSavedFrames()
+  savedFrames: loadSavedFrames(),
+  cameraSettings: loadCameraSettings()
 };
 let drag;
 let animationId = 0;
@@ -192,7 +197,7 @@ function paintDemo() {
 
 function isValidFrame(roi) {
   return roi && ["x", "y", "w", "h"].every(key => Number.isFinite(roi[key])) &&
-    roi.x >= 0 && roi.y >= 0 && roi.w >= .079 && roi.h >= .089 &&
+    roi.x >= 0 && roi.y >= 0 && roi.w >= .079 && roi.h >= .079 &&
     roi.x + roi.w <= 1.001 && roi.y + roi.h <= 1.001;
 }
 
@@ -207,12 +212,75 @@ function loadSavedFrames() {
   }
 }
 
+function loadCameraSettings() {
+  const settings = { facing: "environment" };
+  try {
+    const stored = JSON.parse(localStorage.getItem(cameraSettingsKey));
+    if (stored?.facing === "user") settings.facing = "user";
+    for (const orientation of ["landscape", "portrait"]) {
+      const view = stored?.[orientation];
+      if (Number.isInteger(view?.turns) && view.turns >= 0 && view.turns < 4 && typeof view.mirrored === "boolean") {
+        settings[orientation] = view;
+      }
+    }
+  } catch {
+    // Les réglages restent disponibles en mémoire.
+  }
+  return settings;
+}
+
+function isCameraSource() {
+  return state.source === "camera" || state.source === "pause";
+}
+
+function rememberCameraSettings() {
+  try {
+    localStorage.setItem(cameraSettingsKey, JSON.stringify(state.cameraSettings));
+  } catch {
+    // Le navigateur peut restreindre le stockage local.
+  }
+}
+
 function cameraOrientation() {
   return state.width >= state.height ? "landscape" : "portrait";
 }
 
+function cameraView() {
+  return state.cameraSettings[cameraOrientation()] ?? uprightView;
+}
+
+function mirrorRect({ x, y, w, h }) {
+  return { x: Math.max(0, 1 - x - w), y, w, h };
+}
+
+function rotateRect({ x, y, w, h }, turns) {
+  const oppositeX = Math.max(0, 1 - x - w);
+  const oppositeY = Math.max(0, 1 - y - h);
+  switch (turns) {
+    case 1: return { x: oppositeY, y: x, w: h, h: w };
+    case 2: return { x: oppositeX, y: oppositeY, w, h };
+    case 3: return { x: y, y: oppositeX, w: h, h: w };
+    default: return { x, y, w, h };
+  }
+}
+
+function rectInView(rawRect, view) {
+  const rotated = rotateRect(rawRect, view.turns);
+  return view.mirrored ? mirrorRect(rotated) : rotated;
+}
+
+function rectInSource(viewRect, view) {
+  const unmirrored = view.mirrored ? mirrorRect(viewRect) : viewRect;
+  return rotateRect(unmirrored, (4 - view.turns) % 4);
+}
+
+function viewDimensions() {
+  const { width, height, view } = state;
+  return view.turns % 2 ? { width: height, height: width } : { width, height };
+}
+
 function savedFrame() {
-  return state.source === "camera" || state.source === "pause" ? state.savedFrames[cameraOrientation()] : undefined;
+  return isCameraSource() ? state.savedFrames[cameraOrientation()] : undefined;
 }
 
 function sameFrame(a, b) {
@@ -227,16 +295,16 @@ function updateFrameControls() {
   reset.title = resetLabel;
   reset.setAttribute("aria-label", resetLabel);
   const save = elements["save-frame"];
-  const isSaved = Boolean(saved && sameFrame(state.frame, saved));
-  save.hidden = state.source !== "camera" && state.source !== "pause";
+  const isSaved = Boolean(saved && sameFrame(state.frame, rectInView(saved, state.view)));
+  save.hidden = !isCameraSource();
   save.disabled = isSaved;
   elements["save-frame-icon"].setAttribute("href", isSaved ? "#i-check" : "#i-scan");
   setText(elements["save-frame-label"], isSaved ? "Cadre mémorisé" : "Mémoriser le cadre");
 }
 
 function saveCameraFrame() {
-  if (state.source !== "camera" && state.source !== "pause") return;
-  const saved = { ...state.savedFrames, [cameraOrientation()]: { ...state.frame } };
+  if (!isCameraSource()) return;
+  const saved = { ...state.savedFrames, [cameraOrientation()]: rectInSource(state.frame, state.view) };
   try {
     localStorage.setItem(frameStorageKey, JSON.stringify(saved));
   } catch {
@@ -250,7 +318,31 @@ function saveCameraFrame() {
 }
 
 function defaultFrame() {
-  return state.source === "demo" ? demoFrame : savedFrame() ?? cameraFrame;
+  const sourceFrame = state.source === "demo" ? demoFrame : savedFrame();
+  return sourceFrame ? rectInView(sourceFrame, state.view) : cameraFrame;
+}
+
+function updateViewControls() {
+  setText(elements["view-angle"], `${state.view.turns * 90}°`);
+  elements["mirror-view"].setAttribute("aria-pressed", String(state.view.mirrored));
+  elements["camera-facing"].value = state.cameraSettings.facing;
+  elements["camera-facing"].disabled = state.requesting;
+}
+
+function setView(view) {
+  const wasDefault = !savedFrame() && state.source !== "demo" && sameFrame(state.frame, defaultFrame());
+  const sourceFrame = rectInSource(state.frame, state.view);
+  state.view = view;
+  state.frame = wasDefault ? { ...defaultFrame() } : rectInView(sourceFrame, view);
+  if (isCameraSource()) {
+    state.cameraSettings[cameraOrientation()] = view;
+    rememberCameraSettings();
+  }
+  state.result = null;
+  resetReading();
+  updateViewControls();
+  layoutScene();
+  readCurrentImage();
 }
 
 function renderFrame() {
@@ -263,10 +355,17 @@ function renderFrame() {
 }
 
 function layoutScene() {
+  const { width, height } = viewDimensions();
+  const { turns, mirrored } = state.view;
+  elements.viewport.dataset.portrait = String(height > width);
   const bounds = elements.viewport.getBoundingClientRect();
-  const scale = Math.min(bounds.width / state.width, bounds.height / state.height);
-  elements.scene.style.width = `${state.width * scale}px`;
-  elements.scene.style.height = `${state.height * scale}px`;
+  const scale = Math.min(bounds.width / width, bounds.height / height);
+  elements.scene.style.width = `${width * scale}px`;
+  elements.scene.style.height = `${height * scale}px`;
+  const source = elements["source-image"];
+  source.style.width = `${state.width * scale}px`;
+  source.style.height = `${state.height * scale}px`;
+  source.style.transform = `translate(-50%, -50%) scaleX(${mirrored ? -1 : 1}) rotate(${turns * 90}deg)`;
   renderFrame();
   drawGuides(state.result);
 }
@@ -281,9 +380,11 @@ function resetReading() {
 function updateSourceControls() {
   const { source, requesting, stream } = state;
   const demo = source === "demo";
+  const facing = stream?.getVideoTracks()[0]?.getSettings().facingMode;
+  const cameraLabel = facing === "user" ? "Caméra frontale" : facing === "environment" ? "Caméra arrière" : "Caméra en direct";
   const labels = {
     demo: ["Démonstration", "Image test"],
-    camera: ["Caméra en direct", "En direct"],
+    camera: [cameraLabel, "En direct"],
     pause: ["Image figée", "En pause"],
     photo: ["Photo importée", "Image fixe"]
   };
@@ -307,13 +408,17 @@ function updateSourceControls() {
   setText(elements["camera-label"], requesting ? "Ouverture de la caméra…" : stream ? "Arrêter la caméra" : "Activer la caméra");
   elements["camera-icon"].setAttribute("href", stream && !requesting ? "#i-stop" : "#i-camera");
   elements["unit-control"].hidden = demo;
+  updateViewControls();
 }
 
 function setSource(name, width, height, { keepFrame = false } = {}) {
   state.source = name;
   state.width = width;
   state.height = height;
-  if (!keepFrame) state.frame = { ...defaultFrame() };
+  if (!keepFrame) {
+    state.view = isCameraSource() ? cameraView() : uprightView;
+    state.frame = { ...defaultFrame() };
+  }
   state.result = null;
   resetReading();
   updateSourceControls();
@@ -360,7 +465,7 @@ async function startCamera() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      video: { facingMode: { ideal: state.cameraSettings.facing }, width: { ideal: 1280 }, height: { ideal: 720 } }
     });
     if (sequence !== state.sequence) {
       stream.getTracks().forEach(track => track.stop());
@@ -426,9 +531,11 @@ async function importPhoto(file) {
 }
 
 function captureCrop() {
-  const { x, y, w, h } = state.frame;
-  const sourceWidth = state.width * w;
-  const sourceHeight = state.height * h;
+  const { turns, mirrored } = state.view;
+  const { x, y, w, h } = mirrored ? mirrorRect(state.frame) : state.frame;
+  const dimensions = viewDimensions();
+  const sourceWidth = dimensions.width * w;
+  const sourceHeight = dimensions.height * h;
   const scale = Math.min(1, 435 / sourceWidth, 168 / sourceHeight);
   const width = Math.max(2, Math.round(sourceWidth * scale));
   const height = Math.max(2, Math.round(sourceHeight * scale));
@@ -436,10 +543,24 @@ function captureCrop() {
     crop.width = width;
     crop.height = height;
   }
+  cropContext.resetTransform();
   cropContext.fillStyle = "#273934";
   cropContext.fillRect(0, 0, width, height);
-  cropContext.drawImage(state.source === "camera" ? video : canvas, x * state.width, y * state.height,
-    sourceWidth, sourceHeight, 0, 0, width, height);
+  const scaleX = width / sourceWidth;
+  const scaleY = height / sourceHeight;
+  cropContext.setTransform(scaleX, 0, 0, scaleY, -x * dimensions.width * scaleX, -y * dimensions.height * scaleY);
+  switch (turns) {
+    case 1:
+      cropContext.transform(0, 1, -1, 0, state.height, 0);
+      break;
+    case 2:
+      cropContext.transform(-1, 0, 0, -1, state.width, state.height);
+      break;
+    case 3:
+      cropContext.transform(0, -1, 1, 0, 0, state.width);
+      break;
+  }
+  cropContext.drawImage(state.source === "camera" ? video : canvas, 0, 0, state.width, state.height);
   return cropContext.getImageData(0, 0, width, height);
 }
 
@@ -506,6 +627,10 @@ function drawGuides(result) {
   if (!state.guides || !result) return;
   const sx = width / result.width;
   const sy = height / result.height;
+  if (state.view.mirrored) {
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+  }
   if (result.angle) {
     const cos = Math.cos(result.angle);
     const sin = Math.sin(result.angle);
@@ -525,10 +650,15 @@ function drawGuides(result) {
     ctx.setLineDash([3, 3]);
     ctx.strokeRect(left - 2, top - 2, item.w * sx + 4, item.h * sy + 4);
     ctx.setLineDash([]);
+    const labelX = Math.max(0, left - 2);
     ctx.fillStyle = "#152e26";
-    ctx.fillRect(Math.max(0, left - 2), topLabel, 13, 11);
+    ctx.fillRect(labelX, topLabel, 13, 11);
     ctx.fillStyle = color;
-    ctx.fillText(tag, Math.max(3, left + 2), topLabel + 8.5);
+    ctx.save();
+    ctx.translate(labelX + (state.view.mirrored ? 13 : 0), 0);
+    if (state.view.mirrored) ctx.scale(-1, 1);
+    ctx.fillText(tag, 4, topLabel + 8.5);
+    ctx.restore();
   }
 }
 
@@ -683,6 +813,31 @@ elements.guides.addEventListener("click", () => {
   elements.guides.setAttribute("aria-pressed", String(state.guides));
   drawGuides(state.result);
 });
+elements["rotate-view"].addEventListener("click", () => {
+  setView({ ...state.view, turns: (state.view.turns + 1) % 4 });
+});
+elements["mirror-view"].addEventListener("click", () => {
+  setView({ ...state.view, mirrored: !state.view.mirrored });
+});
+elements["camera-facing"].addEventListener("change", () => {
+  state.cameraSettings.facing = elements["camera-facing"].value;
+  rememberCameraSettings();
+  if (isCameraSource()) {
+    stopCamera();
+    showDemo();
+    startCamera();
+  }
+});
+document.addEventListener("pointerdown", event => {
+  const settings = elements["view-settings"];
+  if (settings.open && !settings.contains(event.target)) settings.open = false;
+});
+elements["view-settings"].addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !elements["view-settings"].open) return;
+  event.preventDefault();
+  elements["view-settings"].open = false;
+  elements["view-settings"].querySelector("summary").focus();
+});
 elements.example.addEventListener("click", () => {
   if (state.source === "demo") state.example = (state.example + 1) % examples.length;
   showDemo();
@@ -700,7 +855,8 @@ elements.pause.addEventListener("click", () => {
     putSourceOnCanvas(video, video.videoWidth, video.videoHeight);
     setSource("pause", canvas.width, canvas.height, { keepFrame: true });
   } else if (state.source === "pause" && video.videoWidth) {
-    setSource("camera", video.videoWidth, video.videoHeight, { keepFrame: true });
+    const keepFrame = (video.videoWidth >= video.videoHeight) === (state.width >= state.height);
+    setSource("camera", video.videoWidth, video.videoHeight, { keepFrame });
   }
 });
 elements.photo.addEventListener("change", () => {
@@ -732,10 +888,14 @@ video.addEventListener("resize", () => {
   state.width = video.videoWidth;
   state.height = video.videoHeight;
   if (oldOrientation !== cameraOrientation()) {
+    state.view = cameraView();
     state.frame = { ...defaultFrame() };
+    state.result = null;
     resetReading();
+    updateViewControls();
   }
   layoutScene();
+  readCurrentImage();
 });
 window.addEventListener("pagehide", () => {
   if (!state.stream && !state.requesting) return;

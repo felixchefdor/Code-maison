@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f6ef">
   <title>Balance optique — Lecture de balance</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
   <script src="reconnaissance.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=2" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -24,6 +24,8 @@
     <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 2 5.3M4 5v7h7"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-orientation" viewBox="0 0 24 24"><rect x="3" y="8" width="13" height="13" rx="2"/><path d="M9 3h7a5 5 0 0 1 5 5v5m-3-3 3 3 2-3"/></symbol>
+    <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18M8 6l-5 12h5Zm8 0 5 12h-5Z"/></symbol>
   </svg>
 
   <header class="masthead">
@@ -48,13 +50,27 @@
           <h2 id="camera-title"><svg class="icon"><use href="#i-camera"/></svg> Vue caméra</h2>
           <div class="header-actions">
             <button type="button" class="button subtle square" id="reset-frame" title="Recentrer le cadre" aria-label="Recentrer le cadre" hidden><svg class="icon"><use href="#i-reset"/></svg></button>
-            <button type="button" class="button subtle overlay-toggle" id="guides" aria-pressed="true" title="Afficher ou masquer les repères de détection"><svg class="icon"><use href="#i-eye"/></svg> Repères</button>
+            <button type="button" class="button subtle" id="guides" aria-label="Repères de détection" aria-pressed="true" title="Afficher ou masquer les repères de détection"><svg class="icon"><use href="#i-eye"/></svg><span class="guides-label">Repères</span></button>
+            <details class="view-settings" id="view-settings">
+              <summary class="button subtle" title="Orientation de l’image"><svg class="icon"><use href="#i-orientation"/></svg> Orientation</summary>
+              <div class="view-settings-panel">
+                <button type="button" class="button secondary" id="rotate-view"><svg class="icon"><use href="#i-orientation"/></svg> Tourner de 90° <span id="view-angle">0°</span></button>
+                <button type="button" class="button subtle" id="mirror-view" aria-pressed="false"><svg class="icon"><use href="#i-mirror"/></svg> Miroir de l’aperçu</button>
+                <label for="camera-facing">Caméra préférée</label>
+                <select id="camera-facing">
+                  <option value="environment">Arrière</option>
+                  <option value="user">Frontale</option>
+                </select>
+              </div>
+            </details>
           </div>
         </header>
         <div class="viewport" id="viewport">
           <div class="scene" id="scene">
-            <canvas id="source-canvas" role="img" aria-label="Image de la balance analysée"></canvas>
-            <video id="source-video" autoplay muted playsinline aria-label="Flux vidéo de la caméra" hidden></video>
+            <div class="source-image" id="source-image">
+              <canvas id="source-canvas" role="img" aria-label="Image de la balance analysée"></canvas>
+              <video id="source-video" autoplay muted playsinline aria-label="Flux vidéo de la caméra" hidden></video>
+            </div>
             <div class="crop-frame" id="crop-frame" tabindex="0" role="group" aria-label="Zone de lecture ajustable" aria-describedby="frame-help">
               <span class="crop-corner top-left" data-corner="nw" aria-hidden="true"></span>
               <span class="crop-corner top-right" data-corner="ne" aria-hidden="true"></span>

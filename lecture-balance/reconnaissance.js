@@ -80,7 +80,7 @@ const LectureBalance = (() => {
     const variants = patterns.map(() => []);
     variants.forEach((list, digit) => {
       for (const stroke of [.09, .125, .17, .205]) {
-        for (const slant of [-.08, .04, .135, .23]) {
+        for (const slant of [-.08, .04, .135, .23, .34, .46]) {
           for (const gap of [.008, .034]) {
             ctx.clearRect(0, 0, 96, 96);
             drawDigit(ctx, digit, 15, 8, 48, 77, { stroke, slant, gap, color: "#fff" });
@@ -134,16 +134,21 @@ const LectureBalance = (() => {
 
   function grayscale(image) {
     const luminance = new Uint8Array(image.width * image.height);
-    const histogram = new Uint32Array(256);
-    let sum = 0;
     for (let i = 0; i < luminance.length; i++) {
       const offset = i * 4;
-      const light = (54 * image.data[offset] + 183 * image.data[offset + 1] + 19 * image.data[offset + 2]) >> 8;
-      luminance[i] = light;
+      luminance[i] = (54 * image.data[offset] + 183 * image.data[offset + 1] + 19 * image.data[offset + 2]) >> 8;
+    }
+    return luminance;
+  }
+
+  function lightDistribution(luminance) {
+    const histogram = new Uint32Array(256);
+    let sum = 0;
+    for (const light of luminance) {
       histogram[light]++;
       sum += light;
     }
-    return { luminance, histogram, sum };
+    return { histogram, sum };
   }
 
   function thresholdOtsu(histogram, total, sum) {
@@ -184,7 +189,7 @@ const LectureBalance = (() => {
     const queue = new Int32Array(working.length);
     const minimumArea = Math.max(3, Math.round(height * .02) ** 2);
     const smallComponents = [];
-    let clipped = false;
+    const edges = [];
     for (let start = 0; start < working.length; start++) {
       if (!working[start]) continue;
       working[start] = 0;
@@ -214,7 +219,9 @@ const LectureBalance = (() => {
       if (end < minimumArea || componentWidth < 2 || componentHeight < 2) continue;
       const atEdge = minX === 0 || maxX === width - 1 || minY === 0 || maxY === height - 1;
       if (atEdge) {
-        if (componentWidth < width * .72 && componentHeight < height * .92 && end > minimumArea * 2) clipped = true;
+        if (componentWidth < width * .72 && componentHeight < height * .92 && end > minimumArea * 2) {
+          edges.push({ x: minX, y: minY, w: componentWidth, h: componentHeight });
+        }
         continue;
       }
       if (componentWidth > width * .97 || componentHeight > height * .96) continue;
@@ -225,7 +232,7 @@ const LectureBalance = (() => {
         });
       }
     }
-    return { mask, clipped, smallComponents };
+    return { mask, edges, smallComponents };
   }
 
   function alignmentAngle(mask, width, height) {
@@ -235,7 +242,7 @@ const LectureBalance = (() => {
 
     // Les barres horizontales des chiffres se superposent dans la projection
     // quand on retrouve l’inclinaison de la ligne.
-    const padding = Math.ceil(width * .12);
+    const padding = Math.ceil(width * .38);
     const rows = new Uint32Array(height + 2 * padding);
     const offsets = new Int32Array(width);
     function rowEnergy(degrees) {
@@ -251,7 +258,8 @@ const LectureBalance = (() => {
     const base = rowEnergy(0);
     let bestEnergy = base * 1.045;
     let best = 0;
-    for (const degrees of [-12, -9, -6, -3, 3, 6, 9, 12]) {
+    for (let degrees = -36; degrees <= 36; degrees += 3) {
+      if (!degrees) continue;
       const energy = rowEnergy(degrees);
       if (energy > bestEnergy) {
         best = degrees;
@@ -361,29 +369,96 @@ const LectureBalance = (() => {
     return { characters, raw, value: valid && confident ? raw : "", score };
   }
 
-  function analyze(image) {
-    const { width, height } = image;
-    const { luminance, histogram, sum } = grayscale(image);
+  function findRows(mask, width, height) {
+    const rows = [];
+    const gap = Math.max(2, Math.round(height * .025));
+    for (let y = 0; y < height; y++) {
+      let pixels = 0;
+      for (let x = 0; x < width; x++) pixels += mask[y * width + x];
+      if (pixels < 2) continue;
+      const last = rows.at(-1);
+      if (last && y - last.end <= gap) last.end = y;
+      else rows.push({ start: y, end: y });
+    }
+    return rows;
+  }
+
+  function digitBoxes(result) {
+    return result.characters.filter(item => /\d/.test(item.char));
+  }
+
+  function clipsReading(edges, reading) {
+    if (!edges.length) return false;
+    const digits = digitBoxes(reading);
+    if (!digits.length) return true;
+    const typicalHeight = median(digits.map(digit => digit.h));
+    return edges.some(edge => digits.some(digit => {
+      const horizontalGap = Math.max(digit.x - edge.x - edge.w, edge.x - digit.x - digit.w);
+      const verticalGap = Math.max(digit.y - edge.y - edge.h, edge.y - digit.y - digit.h);
+      const tall = edge.h >= typicalHeight * .24;
+      const wide = edge.w >= typicalHeight * .27;
+      return (tall || wide) && horizontalGap <= typicalHeight * .32 && verticalGap <= typicalHeight * .06;
+    }));
+  }
+
+  function verifySeparator(best, decimalCandidates) {
+    if (!best.value || best.value.includes(".")) return best;
+    const digits = digitBoxes(best);
+    // Un seuil plus élevé peut fusionner le point avec un chiffre. Si une
+    // autre segmentation le montre au même endroit, éviter de lire un entier.
+    const compatible = decimalCandidates.filter(item => {
+      if (item.polarity !== best.polarity || item.raw.replace(".", "") !== best.value || item.score < best.score - .09) return false;
+      return digitBoxes(item).every((digit, index) => {
+        const reference = digits[index];
+        return Math.abs(digit.x - reference.x) <= reference.w * .35 && Math.abs(digit.y - reference.y) <= reference.h * .24;
+      });
+    });
+    const confirmed = compatible.find(item => item.value);
+    if (confirmed) return confirmed;
+    const candidate = compatible[0];
+    return candidate ? { ...candidate, value: "", decimalUncertain: true } : best;
+  }
+
+  function analyzeArea(luminance, width, height, lookForRows = false, channel = "") {
+    const { histogram, sum } = lightDistribution(luminance);
     const { threshold, separation } = thresholdOtsu(histogram, luminance.length, sum);
     if (separation < 14) {
       return { width, height, threshold, separation, polarity: "", score: 0, value: "", raw: "", characters: [], mask: new Uint8Array(luminance.length) };
     }
     let best;
     let bestRank = -Infinity;
+    const rows = [];
+    const decimalCandidates = [];
     function consider(features, reading, polarity, level, angle = 0) {
-      if (features.clipped) reading.value = "";
-      const rank = reading.score + (reading.value ? .42 : 0) + Math.min(reading.characters.length, 8) * .011;
+      const clipped = clipsReading(features.edges, reading);
+      if (clipped) reading.value = "";
+      const digits = digitBoxes(reading).length;
+      const rank = reading.score + (reading.value ? .42 : 0) + Math.min(digits, 5) * .05 + (reading.value.includes(".") ? .026 : 0);
+      const result = { ...reading, width, height, mask: features.mask, polarity, threshold: level, separation, clipped, angle };
+      if (!clipped && /^-?(?:\d*\.\d+)$/.test(reading.raw)) decimalCandidates.push(result);
       if (rank > bestRank) {
         bestRank = rank;
-        best = { ...reading, width, height, mask: features.mask, polarity, threshold: level, separation, clipped: features.clipped, angle };
+        best = result;
       }
     }
     function evaluate(level) {
-      for (const polarity of ["light", "dark"]) {
+      for (const polarity of channel === "red" ? ["light"] : ["light", "dark"]) {
         const features = cleanMask(luminance, width, height, level, polarity);
         const reading = readGroups(features.mask, width, height, features.smallComponents);
         consider(features, reading, polarity, level);
-        if (features.clipped || (reading.value && reading.score >= .84)) continue;
+        if (lookForRows && (!reading.value || reading.score < .84)) {
+          const visibleRows = findRows(features.mask, width, height);
+          if (visibleRows.length > 1) {
+            for (const row of visibleRows) {
+              const rowHeight = row.end - row.start + 1;
+              if (rowHeight < Math.max(10, height * .15) || rowHeight > height * .82) continue;
+              if (!rows.some(item => Math.abs(item.start - row.start) <= 5 && Math.abs(item.end - row.end) <= 5)) {
+                rows.push(row);
+              }
+            }
+          }
+        }
+        if (reading.value && reading.score >= .84) continue;
         const angle = alignmentAngle(features.mask, width, height);
         if (angle) {
           const background = polarity === "light" ? 0 : 255;
@@ -399,8 +474,66 @@ const LectureBalance = (() => {
       const adjustment = Math.round(clamp(separation * .15, 6, 25));
       evaluate(clamp(threshold - adjustment, 1, 254));
       evaluate(clamp(threshold + adjustment, 1, 254));
+      if (!best.value || best.score < .79 || digitBoxes(best).length === 1) {
+        const halfAdjustment = Math.round(adjustment / 2);
+        evaluate(clamp(threshold - halfAdjustment, 1, 254));
+        evaluate(clamp(threshold + halfAdjustment, 1, 254));
+      }
     }
-    return best;
+    return { ...verifySeparator(best, decimalCandidates), rows };
+  }
+
+  function readLuminance(luminance, width, height, channel) {
+    const full = analyzeArea(luminance, width, height, true, channel);
+    if ((full.value && full.score >= .84) || !full.rows?.length) return full;
+
+    const readings = [];
+    for (const { start, end } of full.rows.slice(0, 7)) {
+      const margin = Math.max(2, Math.round((end - start + 1) * .16));
+      const top = Math.max(0, start - margin);
+      const bottom = Math.min(height, end + margin + 1);
+      const lineHeight = bottom - top;
+      const line = analyzeArea(luminance.subarray(top * width, bottom * width), width, lineHeight, false, channel);
+      const digits = digitBoxes(line).length;
+      if ((line.value || line.decimalUncertain) && digits >= 2) readings.push({ line, top, digits, start, end });
+    }
+    if (!readings.length) return full;
+
+    readings.sort((a, b) => b.line.score + b.digits * .026 - (a.line.score + a.digits * .026));
+    const { line, top, digits, start, end } = readings[0];
+    if (readings.some(item => (item.end < start || item.start > end) && item.line.score >= line.score - .09)) {
+      return { ...full, value: "", multipleRows: true };
+    }
+    const disagreeOnSeparator = line.decimalUncertain && line.raw.replace(".", "") === full.value;
+    if (!disagreeOnSeparator && full.value && full.score + digitBoxes(full).length * .026 >= line.score + digits * .026) return full;
+
+    const mask = new Uint8Array(width * height);
+    mask.set(line.mask, top * width);
+    const characters = line.characters.map(item => ({ ...item, y: item.y + top }));
+    return { ...line, height, mask, characters, line: true, pivotY: top + line.height / 2 };
+  }
+
+  function analyze(image) {
+    const { width, height, data } = image;
+    const normal = readLuminance(grayscale(image), width, height);
+    if (normal.value && normal.score >= .86) return normal;
+
+    // Un afficheur rouge sur fond sombre peut avoir peu de contraste en
+    // luminance, alors que le rouge se distingue très bien des autres canaux.
+    const red = new Uint8Array(width * height);
+    let redCount = 0;
+    for (let i = 0; i < red.length; i++) {
+      const offset = i * 4;
+      red[i] = Math.max(0, data[offset] - Math.max(data[offset + 1], data[offset + 2]));
+      if (red[i] >= 45) redCount++;
+    }
+    if (redCount < red.length * .025 || redCount > red.length * .55) return normal;
+    const colored = readLuminance(red, width, height, "red");
+    const advantage = (digitBoxes(colored).length - digitBoxes(normal).length) * .035;
+    if (colored.value && (!normal.value || colored.score + advantage + .045 >= normal.score)) {
+      return { ...colored, channel: "red" };
+    }
+    return normal;
   }
 
   return { analyze, drawDigit, clamp };

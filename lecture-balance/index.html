@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f5f6ef">
   <title>Balance optique — Lecture de balance</title>
   <link rel="stylesheet" href="styles.css?v=2">
-  <script src="reconnaissance.js" defer></script>
-  <script src="app.js?v=2" defer></script>
+  <script src="reconnaissance.js?v=3" defer></script>
+  <script src="app.js?v=3" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -95,7 +95,7 @@
           </label>
           <button type="button" class="button secondary" id="save-frame" hidden><svg class="icon"><use id="save-frame-icon" href="#i-scan"/></svg><span id="save-frame-label">Mémoriser le cadre</span></button>
         </div>
-        <p class="frame-help" id="frame-help"><svg class="icon"><use href="#i-info"/></svg><span>Déplacez le cadre ou tirez ses coins pour isoler les chiffres du poids.<span class="visually-hidden"> Utilisez les flèches pour déplacer le cadre et Maj plus les flèches pour le redimensionner.</span></span></p>
+        <p class="frame-help" id="frame-help"><svg class="icon"><use href="#i-info"/></svg><span><span id="frame-help-text">Déplacez le cadre ou tirez ses coins pour isoler les chiffres du poids.</span><span class="visually-hidden"> Utilisez les flèches pour déplacer le cadre et Maj plus les flèches pour le redimensionner.</span></span></p>
         <p class="notice" id="notice" role="status" hidden></p>
       </section>
 

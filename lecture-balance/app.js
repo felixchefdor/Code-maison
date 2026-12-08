@@ -6,7 +6,7 @@ const elements = Object.fromEntries([
   "viewport", "scene", "source-image", "source-canvas", "source-video", "crop-frame", "guide-canvas", "guides", "reset-frame",
   "view-settings", "rotate-view", "view-angle", "mirror-view", "camera-facing",
   "source-tag", "source-label", "pause", "pause-icon", "example", "example-label", "camera-button", "camera-icon",
-  "camera-label", "photo", "save-frame", "save-frame-icon", "save-frame-label", "notice", "measure", "reading", "unit", "unit-control", "unit-select", "reading-badge",
+  "camera-label", "photo", "save-frame", "save-frame-icon", "save-frame-label", "frame-help-text", "notice", "measure", "reading", "unit", "unit-control", "unit-select", "reading-badge",
   "reading-status", "score-text", "score-meter", "score-fill", "copy", "copy-icon", "announcement", "live-label",
   "crop-description", "mask-description", "result-description", "crop-preview", "mask-preview", "result-preview",
   "characters"
@@ -408,6 +408,9 @@ function updateSourceControls() {
   setText(elements["camera-label"], requesting ? "Ouverture de la caméra…" : stream ? "Arrêter la caméra" : "Activer la caméra");
   elements["camera-icon"].setAttribute("href", stream && !requesting ? "#i-stop" : "#i-camera");
   elements["unit-control"].hidden = demo;
+  setText(elements["frame-help-text"], source === "photo"
+    ? "Cliquez ou touchez la ligne du poids pour centrer le cadre, puis ajustez ses coins."
+    : "Déplacez le cadre ou tirez ses coins pour isoler les chiffres du poids.");
   updateViewControls();
 }
 
@@ -600,14 +603,19 @@ function drawDiagnostics(result) {
     detection.ctx.strokeRect(detection.x + item.x * detection.scale - 1, detection.y + item.y * detection.scale - 1,
       item.w * detection.scale + 2, item.h * detection.scale + 2);
   }
-  setText(elements["crop-description"], `${result.width} × ${result.height} px analysés`);
-  setText(elements["mask-description"], result.polarity
-    ? `Chiffres ${result.polarity === "light" ? "clairs" : "sombres"} · seuil ${result.threshold}`
-    : "Contraste insuffisant");
+  const region = result.line ? " · ligne isolée" : "";
+  setText(elements["crop-description"], `${result.width} × ${result.height} px${region}`);
+  let contrastLabel = "Contraste insuffisant";
+  if (result.channel === "red") contrastLabel = `Canal rouge · seuil ${result.threshold}`;
+  else if (result.polarity) contrastLabel = `Chiffres ${result.polarity === "light" ? "clairs" : "sombres"} · seuil ${result.threshold}`;
+  setText(elements["mask-description"], contrastLabel);
   const digitCount = result.characters.filter(item => /\d/.test(item.char)).length;
   const detected = `${digitCount} chiffre${digitCount > 1 ? "s" : ""} ${result.value ? "lu" : "repéré"}${digitCount > 1 ? "s" : ""}`;
   const correction = result.angle ? ` · ${Math.round(Math.abs(result.angle) * 180 / Math.PI)}° corrigés` : "";
-  const detail = result.clipped ? "Caractère possiblement coupé" : digitCount ? detected + correction : "Aucun chiffre reconnu";
+  let detail = digitCount ? detected + correction : "Aucun chiffre reconnu";
+  if (result.multipleRows) detail = "Plusieurs lignes détectées";
+  else if (result.decimalUncertain) detail = "Séparateur décimal incertain";
+  else if (result.clipped) detail = "Caractère possiblement coupé";
   setText(elements["result-description"], detail);
 }
 
@@ -634,9 +642,10 @@ function drawGuides(result) {
   if (result.angle) {
     const cos = Math.cos(result.angle);
     const sin = Math.sin(result.angle);
-    ctx.translate(width / 2, height / 2);
+    const pivotY = result.pivotY == null ? height / 2 : result.pivotY * sy;
+    ctx.translate(width / 2, pivotY);
     ctx.transform(cos, sin * sy / sx, -sin * sx / sy, cos, 0, 0);
-    ctx.translate(-width / 2, -height / 2);
+    ctx.translate(-width / 2, -pivotY);
   }
   ctx.lineWidth = 1;
   ctx.font = "600 9px ui-monospace, monospace";
@@ -727,6 +736,12 @@ function renderReading(result) {
   } else if (state.reading) {
     signal = "uncertain";
     label = "Lecture à confirmer";
+  } else if (result.multipleRows) {
+    signal = "uncertain";
+    label = "Isolez une seule ligne";
+  } else if (result.decimalUncertain) {
+    signal = "uncertain";
+    label = "Virgule incertaine";
   } else if (result.clipped) {
     signal = "uncertain";
     label = "Ajustez le cadre";
@@ -793,6 +808,15 @@ frame.addEventListener("pointermove", event => {
 });
 
 frame.addEventListener("lostpointercapture", () => { drag = null; });
+elements.scene.addEventListener("click", event => {
+  if (state.source !== "photo" || !elements["source-image"].contains(event.target)) return;
+  const bounds = elements.scene.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) / bounds.width;
+  const y = (event.clientY - bounds.top) / bounds.height;
+  const roi = state.frame;
+  state.frame = moveFrame(roi, x - roi.x - roi.w / 2, y - roi.y - roi.h / 2);
+  refreshFrame();
+});
 frame.addEventListener("keydown", event => {
   const offsets = { ArrowLeft: [-.01, 0], ArrowRight: [.01, 0], ArrowUp: [0, -.01], ArrowDown: [0, .01] };
   const offset = offsets[event.key];

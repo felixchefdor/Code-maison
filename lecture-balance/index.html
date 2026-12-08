@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f6ef">
   <title>Balance optique — Lecture de balance</title>
-  <link rel="stylesheet" href="styles.css?v=2">
-  <script src="reconnaissance.js?v=3" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <link rel="stylesheet" href="styles.css?v=4">
+  <script src="reconnaissance.js?v=4" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -41,7 +41,7 @@
   <main class="page">
     <div class="intro">
       <h1>Lecture de balance</h1>
-      <p>Cadrez l’écran de votre balance pour lire et vérifier son affichage.</p>
+      <p>Cadrez un nombre sur un écran, un document ou une note manuscrite.</p>
     </div>
 
     <div class="dashboard">
@@ -123,6 +123,7 @@
             <div class="score-label"><span>Score de reconnaissance</span><strong id="score-text">—</strong></div>
             <div class="score-track" id="score-meter" role="meter" aria-label="Score de reconnaissance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="score-fill"></span></div>
           </div>
+          <button type="button" class="button copy-button retry-ocr" id="retry-ocr" hidden>Réessayer le chargement</button>
           <span class="visually-hidden" id="announcement" role="status"></span>
         </section>
 
@@ -139,13 +140,13 @@
             </li>
             <li>
               <span class="step-number">2</span>
-              <div class="step-text"><h3>Contraste</h3><p id="mask-description">Pixels des chiffres isolés</p></div>
-              <canvas id="mask-preview" class="preview" width="124" height="62" role="img" aria-label="Pixels retenus après seuillage"></canvas>
+              <div class="step-text"><h3>Détection</h3><p id="zones-description">Chargement du modèle</p></div>
+              <canvas id="zones-preview" class="preview" width="124" height="62" role="img" aria-label="Zones de texte délimitées par le modèle"></canvas>
             </li>
             <li>
               <span class="step-number">3</span>
-              <div class="step-text"><h3>Reconnaissance</h3><p id="result-description">Recherche des caractères</p></div>
-              <canvas id="result-preview" class="preview" width="124" height="62" role="img" aria-label="Chiffres délimités et classés"></canvas>
+              <div class="step-text"><h3>Reconnaissance</h3><p id="result-description">En attente d’une lecture</p></div>
+              <canvas id="result-preview" class="preview" width="124" height="62" aria-hidden="true"></canvas>
             </li>
           </ol>
         </section>
@@ -153,10 +154,10 @@
 
       <section class="card details-card" aria-labelledby="details-title">
         <header class="card-header">
-          <h2 id="details-title">Caractères détectés</h2>
-          <span class="details-label">Afficheur à 7 segments</span>
+          <h2 id="details-title">Texte détecté</h2>
+          <span class="details-label">PaddleOCR PP-OCRv6</span>
         </header>
-        <div class="characters" id="characters"><p>Les caractères reconnus apparaîtront ici.</p></div>
+        <div class="characters" id="characters"><p>Les lignes lues par le modèle apparaîtront ici.</p></div>
       </section>
     </div>
   </main>

@@ -1,0 +1,28 @@
+PaddleOCR.js 0.4.2
+Copyright PaddlePaddle Authors. Apache License 2.0.
+https://github.com/PaddlePaddle/PaddleOCR/tree/main/paddleocr-js
+paddleocr-worker.mjs comes from the official npm package. Balance optique adds
+the framedLine option to run the same recognizer on the selected region when
+the detector misses part of a line.
+
+PaddlePaddle PP-OCRv6 Small detection and PP-OCRv6 Medium recognition
+Official ONNX weights and configuration, Apache License 2.0.
+https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx
+https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx
+The unmodified inference.onnx and inference.yml are packaged as USTAR archives.
+
+ONNX Runtime Web 1.24.3
+Copyright Microsoft Corporation. MIT License.
+https://github.com/microsoft/onnxruntime/tree/v1.24.3
+
+OpenCV.js, included in the PaddleOCR worker, Apache License 2.0.
+https://github.com/TechStark/opencv-js
+
+js-yaml 4.1.1, included in the PaddleOCR worker, MIT License.
+https://github.com/nodeca/js-yaml
+
+Clipper 6.4.2, included in the PaddleOCR worker, Boost Software License 1.0.
+Copyright Angus Johnson 2010–2017.
+https://www.npmjs.com/package/clipper-lib
+
+License texts and third-party notices are in licences/.

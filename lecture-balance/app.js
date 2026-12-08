@@ -1,6 +1,6 @@
 "use strict";
 
-const { analyze, drawDigit, clamp } = LectureBalance;
+const { prepare, recognize, drawDigit, clamp } = LectureBalance;
 const byId = id => document.getElementById(id);
 const elements = Object.fromEntries([
   "viewport", "scene", "source-image", "source-canvas", "source-video", "crop-frame", "guide-canvas", "guides", "reset-frame",
@@ -8,16 +8,14 @@ const elements = Object.fromEntries([
   "source-tag", "source-label", "pause", "pause-icon", "example", "example-label", "camera-button", "camera-icon",
   "camera-label", "photo", "save-frame", "save-frame-icon", "save-frame-label", "frame-help-text", "notice", "measure", "reading", "unit", "unit-control", "unit-select", "reading-badge",
   "reading-status", "score-text", "score-meter", "score-fill", "copy", "copy-icon", "announcement", "live-label",
-  "crop-description", "mask-description", "result-description", "crop-preview", "mask-preview", "result-preview",
+  "crop-description", "zones-description", "result-description", "crop-preview", "zones-preview", "result-preview", "retry-ocr",
   "characters"
 ].map(id => [id, byId(id)]));
 const canvas = elements["source-canvas"];
 const video = elements["source-video"];
 const frame = elements["crop-frame"];
 const crop = document.createElement("canvas");
-const cropContext = crop.getContext("2d", { willReadFrequently: true });
-const maskCanvas = document.createElement("canvas");
-const maskContext = maskCanvas.getContext("2d");
+const cropContext = crop.getContext("2d");
 const examples = [
   { text: "1.248", unit: "kg", darkDigits: false, market: true },
   { text: "0.075", unit: "kg", darkDigits: true },
@@ -53,7 +51,12 @@ const state = {
 };
 let drag;
 let animationId = 0;
-let charactersKey = "";
+let detectedTextKey = "";
+let analysisRevision = 0;
+let analyzing = false;
+let pendingAnalysis = false;
+let modelReady = false;
+let modelFailed = false;
 let lastAnnouncement = "";
 let copyTimeout;
 
@@ -338,7 +341,6 @@ function setView(view) {
     state.cameraSettings[cameraOrientation()] = view;
     rememberCameraSettings();
   }
-  state.result = null;
   resetReading();
   updateViewControls();
   layoutScene();
@@ -371,10 +373,21 @@ function layoutScene() {
 }
 
 function resetReading() {
+  analysisRevision++;
+  state.result = null;
   state.reading = "";
   state.stable = false;
   state.repeat = 0;
   state.videoTime = -1;
+  renderReading({});
+  drawGuides(null);
+  renderDetectedText([]);
+  for (const id of ["zones-preview", "result-preview"]) {
+    const preview = elements[id];
+    preview.getContext("2d").clearRect(0, 0, preview.width, preview.height);
+  }
+  setText(elements["zones-description"], modelReady ? "Recherche des zones de texte" : "Chargement du modèle");
+  setText(elements["result-description"], "En attente d’une lecture");
 }
 
 function updateSourceControls() {
@@ -422,7 +435,6 @@ function setSource(name, width, height, { keepFrame = false } = {}) {
     state.view = isCameraSource() ? cameraView() : uprightView;
     state.frame = { ...defaultFrame() };
   }
-  state.result = null;
   resetReading();
   updateSourceControls();
   layoutScene();
@@ -539,7 +551,7 @@ function captureCrop() {
   const dimensions = viewDimensions();
   const sourceWidth = dimensions.width * w;
   const sourceHeight = dimensions.height * h;
-  const scale = Math.min(1, 435 / sourceWidth, 168 / sourceHeight);
+  const scale = Math.min(2, 780 / sourceWidth, 340 / sourceHeight);
   const width = Math.max(2, Math.round(sourceWidth * scale));
   const height = Math.max(2, Math.round(sourceHeight * scale));
   if (crop.width !== width || crop.height !== height) {
@@ -564,7 +576,6 @@ function captureCrop() {
       break;
   }
   cropContext.drawImage(state.source === "camera" ? video : canvas, 0, 0, state.width, state.height);
-  return cropContext.getImageData(0, 0, width, height);
 }
 
 function fitPreview(target, source) {
@@ -579,43 +590,42 @@ function fitPreview(target, source) {
   return { ctx, scale, x, y };
 }
 
+function tracePolygon(ctx, poly, mapX, mapY) {
+  ctx.beginPath();
+  poly.forEach(([x, y], i) => {
+    if (i === 0) ctx.moveTo(mapX(x), mapY(y));
+    else ctx.lineTo(mapX(x), mapY(y));
+  });
+  ctx.closePath();
+  ctx.stroke();
+}
+
 function drawDiagnostics(result) {
-  if (maskCanvas.width !== result.width || maskCanvas.height !== result.height) {
-    maskCanvas.width = result.width;
-    maskCanvas.height = result.height;
+  const { ctx, scale, x, y } = fitPreview(elements["zones-preview"], crop);
+  ctx.strokeStyle = "#94ffc1";
+  ctx.lineWidth = 1.4;
+  for (const item of result.boxes) {
+    tracePolygon(ctx, item.poly, value => x + value * scale, value => y + value * scale);
   }
-  const pixels = maskContext.createImageData(result.width, result.height);
-  for (let i = 0; i < result.mask.length; i++) {
-    const offset = i * 4;
-    const active = result.mask[i];
-    pixels.data[offset] = active ? 231 : 20;
-    pixels.data[offset + 1] = active ? 241 : 35;
-    pixels.data[offset + 2] = active ? 231 : 31;
-    pixels.data[offset + 3] = 255;
+
+  const preview = elements["result-preview"];
+  const output = preview.getContext("2d");
+  output.clearRect(0, 0, preview.width, preview.height);
+  const detected = result.value ? result.value.replace(".", ",") : result.items[0]?.text;
+  if (detected) {
+    output.fillStyle = result.value ? "#adf3bf" : "#f5d385";
+    output.font = "600 26px ui-monospace, monospace";
+    output.textAlign = "center";
+    output.textBaseline = "middle";
+    output.fillText(detected, preview.width / 2, preview.height / 2, preview.width - 12);
   }
-  maskContext.putImageData(pixels, 0, 0);
-  fitPreview(elements["crop-preview"], crop);
-  fitPreview(elements["mask-preview"], maskCanvas);
-  const detection = fitPreview(elements["result-preview"], maskCanvas);
-  detection.ctx.lineWidth = 1.2;
-  for (const item of result.characters) {
-    detection.ctx.strokeStyle = item.uncertain ? "#f5bd68" : "#77eca4";
-    detection.ctx.strokeRect(detection.x + item.x * detection.scale - 1, detection.y + item.y * detection.scale - 1,
-      item.w * detection.scale + 2, item.h * detection.scale + 2);
-  }
-  const region = result.line ? " · ligne isolée" : "";
-  setText(elements["crop-description"], `${result.width} × ${result.height} px${region}`);
-  let contrastLabel = "Contraste insuffisant";
-  if (result.channel === "red") contrastLabel = `Canal rouge · seuil ${result.threshold}`;
-  else if (result.polarity) contrastLabel = `Chiffres ${result.polarity === "light" ? "clairs" : "sombres"} · seuil ${result.threshold}`;
-  setText(elements["mask-description"], contrastLabel);
-  const digitCount = result.characters.filter(item => /\d/.test(item.char)).length;
-  const detected = `${digitCount} chiffre${digitCount > 1 ? "s" : ""} ${result.value ? "lu" : "repéré"}${digitCount > 1 ? "s" : ""}`;
-  const correction = result.angle ? ` · ${Math.round(Math.abs(result.angle) * 180 / Math.PI)}° corrigés` : "";
-  let detail = digitCount ? detected + correction : "Aucun chiffre reconnu";
-  if (result.multipleRows) detail = "Plusieurs lignes détectées";
-  else if (result.decimalUncertain) detail = "Séparateur décimal incertain";
-  else if (result.clipped) detail = "Caractère possiblement coupé";
+  const count = result.boxes.length;
+  const zoneLabel = `${count} zone${count > 1 ? "s" : ""} de texte`;
+  setText(elements["zones-description"], result.framedLine ? "Lecture du cadre entier" : zoneLabel);
+  const detail = result.multipleRows ? "Plusieurs nombres dans le cadre" :
+    result.decimalUncertain ? "Séparateur décimal incertain" :
+    result.value ? `PaddleOCR · ${Math.round(result.elapsed)} ms` :
+    result.items.length ? "Valeur numérique incertaine" : "Aucun texte détecté";
   setText(elements["result-description"], detail);
 }
 
@@ -633,76 +643,55 @@ function drawGuides(result) {
   ctx.setTransform(density, 0, 0, density, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (!state.guides || !result) return;
+
   const sx = width / result.width;
   const sy = height / result.height;
-  if (state.view.mirrored) {
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
-  }
-  if (result.angle) {
-    const cos = Math.cos(result.angle);
-    const sin = Math.sin(result.angle);
-    const pivotY = result.pivotY == null ? height / 2 : result.pivotY * sy;
-    ctx.translate(width / 2, pivotY);
-    ctx.transform(cos, sin * sy / sx, -sin * sx / sy, cos, 0, 0);
-    ctx.translate(-width / 2, -pivotY);
-  }
-  ctx.lineWidth = 1;
-  ctx.font = "600 9px ui-monospace, monospace";
-  for (const item of result.characters) {
-    const left = item.x * sx;
-    const top = item.y * sy;
-    const tag = item.char === "." ? "," : item.char;
-    const topLabel = clamp(top - 14, 0, height - 13);
-    const color = item.uncertain ? "#ffda84" : "#aaffc8";
+  const mapX = value => state.view.mirrored ? width - value * sx : value * sx;
+  const mapY = value => value * sy;
+  ctx.lineWidth = 1.25;
+  ctx.font = "600 10px ui-monospace, monospace";
+  for (const item of result.items) {
+    const selected = item === result.selected;
+    const color = selected ? "#aaffc8" : "#ffda84";
     ctx.strokeStyle = color;
     ctx.setLineDash([3, 3]);
-    ctx.strokeRect(left - 2, top - 2, item.w * sx + 4, item.h * sy + 4);
+    tracePolygon(ctx, item.poly, mapX, mapY);
     ctx.setLineDash([]);
-    const labelX = Math.max(0, left - 2);
+
+    const tag = item.value ? item.value.replace(".", ",") : item.text.slice(0, 16);
+    const tagWidth = Math.min(ctx.measureText(tag).width + 8, width);
+    const left = Math.min(...item.poly.map(([x]) => mapX(x)));
+    const top = Math.min(...item.poly.map(([, y]) => mapY(y)));
+    const x = clamp(left, 0, width - tagWidth);
+    const y = clamp(top - 14, 0, Math.max(0, height - 13));
     ctx.fillStyle = "#152e26";
-    ctx.fillRect(labelX, topLabel, 13, 11);
+    ctx.fillRect(x, y, tagWidth, 13);
     ctx.fillStyle = color;
-    ctx.save();
-    ctx.translate(labelX + (state.view.mirrored ? 13 : 0), 0);
-    if (state.view.mirrored) ctx.scale(-1, 1);
-    ctx.fillText(tag, 4, topLabel + 8.5);
-    ctx.restore();
+    ctx.fillText(tag, x + 4, y + 9.5, Math.max(1, tagWidth - 8));
   }
 }
 
-function renderCharacters(characters) {
-  const key = characters.map(item => `${item.char}:${Math.round(item.score * 100)}:${item.uncertain ? item.alternative : ""}`).join("|");
-  if (key === charactersKey) return;
-  charactersKey = key;
-  const items = characters.map(item => {
+function renderDetectedText(items) {
+  const key = JSON.stringify(items.map(item => [item.text, Math.round(item.score * 100), item.value]));
+  if (key === detectedTextKey) return;
+  detectedTextKey = key;
+  const cards = items.map(item => {
     const card = document.createElement("div");
-    const shape = document.createElement("canvas");
-    const label = document.createElement("strong");
+    const text = document.createElement("strong");
     const score = document.createElement("small");
-    const char = item.char === "." ? "," : item.char;
     card.className = "character";
-    if (item.uncertain) card.dataset.uncertain = "true";
-    card.title = item.uncertain && item.alternative ? `Ambiguïté entre ${char} et ${item.alternative}` : `Caractère ${char}`;
-    shape.width = 38;
-    shape.height = 54;
-    shape.setAttribute("aria-hidden", "true");
-    const ctx = shape.getContext("2d");
-    const color = item.uncertain ? "#96621e" : "#387858";
-    if (/\d/.test(char)) drawDigit(ctx, char, 5, 6, 25, 42, { color, inactive: "#dce8dd", slant: .04 });
-    if (char === ",") rectangle(ctx, 15, 41, 7, 7, 2, color);
-    if (char === "-") rectangle(ctx, 8, 24, 21, 6, 2, color);
-    label.textContent = char;
-    score.textContent = item.score ? `${Math.round(item.score * 100)} %` : "—";
-    card.append(shape, label, score);
+    if (!item.value) card.dataset.uncertain = "true";
+    text.textContent = item.text;
+    score.textContent = `${Math.round(item.score * 100)} %`;
+    card.append(text, score);
     return card;
   });
-  if (!items.length) {
-    const p = document.createElement("p");
-    p.textContent = "Les caractères reconnus apparaîtront ici.";
-    items.push(p);
+  if (!cards.length) {
+    const placeholder = document.createElement("p");
+    placeholder.textContent = "Les lignes lues par le modèle apparaîtront ici.";
+    cards.push(placeholder);
   }
-  elements.characters.replaceChildren(...items);
+  elements.characters.replaceChildren(...cards);
 }
 
 function unit() {
@@ -710,15 +699,16 @@ function unit() {
 }
 
 function renderReading(result) {
-  const display = result.value ? result.value.replace(".", ",") : "—";
+  const value = result.value ?? "";
+  const display = value ? value.replace(".", ",") : "—";
   const isLive = state.source === "camera";
-  if (result.value !== state.reading) state.repeat = 0;
-  if (isLive && state.videoTime !== video.currentTime) {
+  if (value !== state.reading) state.repeat = 0;
+  if (isLive && value && result.videoTime !== state.videoTime) {
     state.repeat += 1;
-    state.videoTime = video.currentTime;
+    state.videoTime = result.videoTime;
   }
-  state.reading = result.value;
-  state.stable = Boolean(result.value && (!isLive || state.repeat >= 3));
+  state.reading = value;
+  state.stable = Boolean(value && (!isLive || state.repeat >= 3));
 
   const suffix = unit();
   setText(elements.reading, display);
@@ -729,8 +719,11 @@ function renderReading(result) {
   elements["score-meter"].setAttribute("aria-valuenow", score);
   elements["score-fill"].style.width = `${score}%`;
   let signal = "search";
-  let label = "En recherche";
-  if (state.stable) {
+  let label = modelReady ? "En recherche" : "Chargement du modèle…";
+  if (modelFailed) {
+    signal = "uncertain";
+    label = "Modèle indisponible";
+  } else if (state.stable) {
     signal = "confirmed";
     label = isLive ? "Lecture stabilisée" : "Lecture reconnue";
   } else if (state.reading) {
@@ -738,14 +731,11 @@ function renderReading(result) {
     label = "Lecture à confirmer";
   } else if (result.multipleRows) {
     signal = "uncertain";
-    label = "Isolez une seule ligne";
+    label = "Isolez un seul nombre";
   } else if (result.decimalUncertain) {
     signal = "uncertain";
-    label = "Virgule incertaine";
-  } else if (result.clipped) {
-    signal = "uncertain";
-    label = "Ajustez le cadre";
-  } else if (result.characters.length) {
+    label = "Virgule à vérifier";
+  } else if (result.items?.length) {
     signal = "uncertain";
     label = "Lecture incertaine";
   }
@@ -759,14 +749,47 @@ function renderReading(result) {
   }
 }
 
-function readCurrentImage() {
-  if (state.source === "camera" && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
-  const result = analyze(captureCrop());
-  state.result = result;
-  renderReading(result);
-  drawDiagnostics(result);
-  drawGuides(result);
-  renderCharacters(result.characters);
+async function readCurrentImage(force = true) {
+  if (modelFailed || (state.source === "camera" && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) return;
+  if (analyzing) {
+    pendingAnalysis ||= force;
+    return;
+  }
+  if (!force && state.source === "camera" && state.result?.videoTime === video.currentTime) return;
+
+  analyzing = true;
+  const revision = analysisRevision;
+  try {
+    await prepare();
+    modelReady = true;
+    if (revision !== analysisRevision) return;
+    captureCrop();
+    fitPreview(elements["crop-preview"], crop);
+    setText(elements["crop-description"], `${crop.width} × ${crop.height} px`);
+    const capturedTime = state.source === "camera" ? video.currentTime : -1;
+    const result = await recognize(crop);
+    if (revision !== analysisRevision) return;
+    state.result = { ...result, videoTime: capturedTime };
+    renderReading(state.result);
+    drawDiagnostics(result);
+    drawGuides(result);
+    renderDetectedText(result.items);
+  } catch (error) {
+    modelFailed = true;
+    modelReady = false;
+    elements["retry-ocr"].hidden = false;
+    setText(elements["zones-description"], "Impossible de charger PaddleOCR");
+    setText(elements["result-description"], "Relancez le chargement");
+    setText(elements.announcement, "Le modèle est indisponible. Réessayez son chargement.");
+    renderReading({});
+    console.error("Erreur PaddleOCR", error);
+  } finally {
+    analyzing = false;
+    if (pendingAnalysis) {
+      pendingAnalysis = false;
+      readCurrentImage();
+    }
+  }
 }
 
 function refreshFrame() {
@@ -832,6 +855,12 @@ elements["reset-frame"].addEventListener("click", () => {
   frame.focus();
 });
 elements["save-frame"].addEventListener("click", saveCameraFrame);
+elements["retry-ocr"].addEventListener("click", () => {
+  modelFailed = false;
+  elements["retry-ocr"].hidden = true;
+  resetReading();
+  readCurrentImage();
+});
 elements.guides.addEventListener("click", () => {
   state.guides = !state.guides;
   elements.guides.setAttribute("aria-pressed", String(state.guides));
@@ -914,7 +943,6 @@ video.addEventListener("resize", () => {
   if (oldOrientation !== cameraOrientation()) {
     state.view = cameraView();
     state.frame = { ...defaultFrame() };
-    state.result = null;
     resetReading();
     updateViewControls();
   }
@@ -933,5 +961,5 @@ if (window.ResizeObserver) new ResizeObserver(layoutScene).observe(elements.view
 else window.addEventListener("resize", layoutScene);
 showDemo();
 setInterval(() => {
-  if (state.source === "camera" && !document.hidden) readCurrentImage();
-}, 230);
+  if (state.source === "camera" && !document.hidden) readCurrentImage(false);
+}, 500);

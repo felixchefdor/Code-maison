@@ -3,7 +3,8 @@ Copyright PaddlePaddle Authors. Apache License 2.0.
 https://github.com/PaddlePaddle/PaddleOCR/tree/main/paddleocr-js
 paddleocr-worker.mjs comes from the official npm package. Balance optique adds
 the framedLine option to run the same recognizer on the selected region when
-the detector misses part of a line.
+the detector misses part of a line, and skips the GPU probe when WebAssembly
+has been explicitly selected.
 
 PaddlePaddle PP-OCRv6 Small detection and PP-OCRv6 Medium recognition
 Official ONNX weights and configuration, Apache License 2.0.

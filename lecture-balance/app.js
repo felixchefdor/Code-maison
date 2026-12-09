@@ -60,7 +60,6 @@ let analyzing = false;
 let pendingAnalysis = false;
 let provisionalResult = null;
 let liveTimer = null;
-let liveFrameRequest = null;
 let lastCapture = 0;
 let lastRecognition = null;
 let modelReady = false;
@@ -587,7 +586,13 @@ function captureCrop(target = crop, context = cropContext, maxWidth = 780, maxHe
       context.transform(0, -1, 1, 0, 0, state.width);
       break;
   }
-  context.drawImage(state.source === "camera" ? video : canvas, 0, 0, state.width, state.height);
+  try {
+    context.drawImage(state.source === "camera" ? video : canvas, 0, 0, state.width, state.height);
+    return true;
+  } catch (error) {
+    if (state.source === "camera" && error.name === "InvalidStateError") return false;
+    throw error;
+  }
 }
 
 function frameChanged(before, after) {
@@ -796,30 +801,20 @@ function renderReading(result) {
 function cancelLiveAnalysis() {
   clearTimeout(liveTimer);
   liveTimer = null;
-  if (liveFrameRequest !== null) video.cancelVideoFrameCallback(liveFrameRequest);
-  liveFrameRequest = null;
 }
 
 function scheduleLiveAnalysis() {
   if (state.source !== "camera" || document.hidden || analyzing || modelFailed) return;
-  if (liveTimer !== null || liveFrameRequest !== null) return;
+  if (liveTimer !== null) return;
   const interval = state.stable ? 220 : 85;
   const delay = Math.max(0, lastCapture + interval - performance.now());
   liveTimer = setTimeout(() => {
     liveTimer = null;
-    if (state.source !== "camera" || document.hidden || analyzing) return;
-    if (typeof video.requestVideoFrameCallback === "function") {
-      liveFrameRequest = video.requestVideoFrameCallback((_, metadata) => {
-        liveFrameRequest = null;
-        readCurrentImage(false, metadata.mediaTime);
-      });
-    } else {
-      readCurrentImage(false);
-    }
-  }, Math.max(delay, 30));
+    if (state.source === "camera") readCurrentImage(false);
+  }, Math.max(delay, video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ? 150 : 30));
 }
 
-async function readCurrentImage(force = true, mediaTime) {
+async function readCurrentImage(force = true) {
   if (modelFailed) return;
   const isLive = state.source === "camera";
   if (isLive && (document.hidden || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) {
@@ -830,7 +825,7 @@ async function readCurrentImage(force = true, mediaTime) {
     pendingAnalysis ||= force;
     return;
   }
-  if (!force && isLive && state.result?.videoTime === (mediaTime ?? video.currentTime)) {
+  if (!force && isLive && state.result?.videoTime === video.currentTime) {
     scheduleLiveAnalysis();
     return;
   }
@@ -842,11 +837,11 @@ async function readCurrentImage(force = true, mediaTime) {
     await prepare();
     modelReady = true;
     if (revision !== analysisRevision) return;
-    const capturedTime = isLive ? mediaTime ?? video.currentTime : -1;
+    const capturedTime = isLive ? video.currentTime : -1;
     lastCapture = performance.now();
     let snapshot = null;
     if (isLive) {
-      captureCrop(probe, probeContext, 320, 132);
+      if (!captureCrop(probe, probeContext, 320, 132)) return;
       snapshot = probeContext.getImageData(0, 0, probe.width, probe.height);
       if (state.stable && lastRecognition && !force) {
         const changed = frameChanged(lastRecognition.snapshot, snapshot);
@@ -857,7 +852,7 @@ async function readCurrentImage(force = true, mediaTime) {
         }
       }
     }
-    captureCrop();
+    if (!captureCrop()) return;
     fitPreview(elements["crop-preview"], crop);
     setText(elements["crop-description"], `${crop.width} × ${crop.height} px`);
     const result = await recognize(crop, isLive ? candidate => {

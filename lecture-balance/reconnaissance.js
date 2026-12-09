@@ -9,7 +9,11 @@ const LectureBalance = (() => {
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const assets = new URL("ocr/", document.currentScript.src);
   let engine;
-  let preferGpu = true;
+  const mobileDevice = navigator.userAgentData?.mobile === true ||
+    /Android|iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
+    (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
+  let preferGpu = !mobileDevice;
 
   function segmentShapes(stroke, gap) {
     const horizontalThickness = stroke * 1.48;
@@ -54,7 +58,7 @@ const LectureBalance = (() => {
   }
 
   function startEngine() {
-    const worker = new Worker(new URL("paddleocr-worker.mjs", assets), { type: "module" });
+    const worker = new Worker(new URL("paddleocr-worker.mjs?v=6", assets), { type: "module" });
     let sequence = 0;
     function request(type, payload, transfer = []) {
       return new Promise((resolve, reject) => {

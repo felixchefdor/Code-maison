@@ -317,7 +317,9 @@ function applyOrtEnvironmentOptions(ort, ortOptions) {
 }
 async function initOrtRuntime(ortOptions = {}) {
   const backend = typeof ortOptions === "string" ? ortOptions : ortOptions.backend === "webgpu" || ortOptions.backend === "wasm" ? ortOptions.backend : "auto";
-  const webgpuState = await detectWebGpuAvailability();
+  const webgpuState = backend === "wasm"
+    ? { available: false, reason: "WebAssembly selected." }
+    : await detectWebGpuAvailability();
   const ort = await loadOrtModule();
   if (typeof ortOptions !== "string") {
     applyOrtEnvironmentOptions(ort, ortOptions);

@@ -9,6 +9,7 @@ const LectureBalance = (() => {
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const assets = new URL("ocr/", document.currentScript.src);
   let engine;
+  let preferGpu = true;
 
   function segmentShapes(stroke, gap) {
     const horizontalThickness = stroke * 1.48;
@@ -109,7 +110,12 @@ const LectureBalance = (() => {
             text_rec_score_thresh: 0
           }
         },
-        ortOptions: { backend: "wasm", wasmPaths: assets.href, numThreads: 1, disableWasmProxy: true }
+        ortOptions: {
+          backend: preferGpu ? "auto" : "wasm",
+          wasmPaths: assets.href,
+          numThreads: 1,
+          disableWasmProxy: true
+        }
       }
     });
     return { worker, request, ready };
@@ -211,7 +217,7 @@ const LectureBalance = (() => {
     return { items, reading: selectReading(items), elapsed: result.metrics.totalMs };
   }
 
-  async function recognize(canvas) {
+  async function recognize(canvas, onCandidate) {
     try {
       await prepare();
       const detected = await predict(canvas);
@@ -228,6 +234,7 @@ const LectureBalance = (() => {
       // The detector can isolate just the middle digit on a segmented display.
       // Compare it with the same trained recognizer reading the selected line.
       const narrow = primary && boxWidth(primary.poly) < canvas.width * .45;
+      if (primary?.score >= .86 && !narrow) onCandidate?.(primary);
       if (!multiple && canvas.width >= canvas.height * 1.05 && (!primary || narrow)) {
         const direct = await predict(canvas, true);
         elapsed += direct.metrics.totalMs;
@@ -239,6 +246,7 @@ const LectureBalance = (() => {
           reading = candidate;
           displayItems = [candidate];
           framedLine = true;
+          if (candidate.score >= .86) onCandidate?.(candidate);
         } else if (narrow && primary.score < .84) {
           reading = null;
         }
@@ -272,10 +280,18 @@ const LectureBalance = (() => {
         multipleRows: multiple,
         decimalUncertain,
         framedLine,
-        elapsed
+        elapsed,
+        runtime: detected.runtime
       };
     } catch (error) {
+      const initialization = await engine?.ready.catch(() => null);
+      const providers = initialization?.summary;
+      const retryWithCpu = preferGpu && (providers?.detProvider === "webgpu" || providers?.recProvider === "webgpu");
       discardEngine();
+      if (retryWithCpu) {
+        preferGpu = false;
+        return recognize(canvas, onCandidate);
+      }
       throw error;
     }
   }

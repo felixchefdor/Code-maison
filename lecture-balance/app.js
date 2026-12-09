@@ -16,6 +16,8 @@ const video = elements["source-video"];
 const frame = elements["crop-frame"];
 const crop = document.createElement("canvas");
 const cropContext = crop.getContext("2d");
+const probe = document.createElement("canvas");
+const probeContext = probe.getContext("2d", { willReadFrequently: true });
 const examples = [
   { text: "1.248", unit: "kg", darkDigits: false, market: true },
   { text: "0.075", unit: "kg", darkDigits: true },
@@ -45,6 +47,7 @@ const state = {
   reading: "",
   stable: false,
   repeat: 0,
+  strongReads: 0,
   videoTime: -1,
   savedFrames: loadSavedFrames(),
   cameraSettings: loadCameraSettings()
@@ -55,6 +58,11 @@ let detectedTextKey = "";
 let analysisRevision = 0;
 let analyzing = false;
 let pendingAnalysis = false;
+let provisionalResult = null;
+let liveTimer = null;
+let liveFrameRequest = null;
+let lastCapture = 0;
+let lastRecognition = null;
 let modelReady = false;
 let modelFailed = false;
 let lastAnnouncement = "";
@@ -374,10 +382,14 @@ function layoutScene() {
 
 function resetReading() {
   analysisRevision++;
+  cancelLiveAnalysis();
   state.result = null;
+  provisionalResult = null;
+  lastRecognition = null;
   state.reading = "";
   state.stable = false;
   state.repeat = 0;
+  state.strongReads = 0;
   state.videoTime = -1;
   renderReading({});
   drawGuides(null);
@@ -545,37 +557,59 @@ async function importPhoto(file) {
   }
 }
 
-function captureCrop() {
+function captureCrop(target = crop, context = cropContext, maxWidth = 780, maxHeight = 340) {
   const { turns, mirrored } = state.view;
   const { x, y, w, h } = mirrored ? mirrorRect(state.frame) : state.frame;
   const dimensions = viewDimensions();
   const sourceWidth = dimensions.width * w;
   const sourceHeight = dimensions.height * h;
-  const scale = Math.min(2, 780 / sourceWidth, 340 / sourceHeight);
+  const scale = Math.min(2, maxWidth / sourceWidth, maxHeight / sourceHeight);
   const width = Math.max(2, Math.round(sourceWidth * scale));
   const height = Math.max(2, Math.round(sourceHeight * scale));
-  if (crop.width !== width || crop.height !== height) {
-    crop.width = width;
-    crop.height = height;
+  if (target.width !== width || target.height !== height) {
+    target.width = width;
+    target.height = height;
   }
-  cropContext.resetTransform();
-  cropContext.fillStyle = "#273934";
-  cropContext.fillRect(0, 0, width, height);
+  context.resetTransform();
+  context.fillStyle = "#273934";
+  context.fillRect(0, 0, width, height);
   const scaleX = width / sourceWidth;
   const scaleY = height / sourceHeight;
-  cropContext.setTransform(scaleX, 0, 0, scaleY, -x * dimensions.width * scaleX, -y * dimensions.height * scaleY);
+  context.setTransform(scaleX, 0, 0, scaleY, -x * dimensions.width * scaleX, -y * dimensions.height * scaleY);
   switch (turns) {
     case 1:
-      cropContext.transform(0, 1, -1, 0, state.height, 0);
+      context.transform(0, 1, -1, 0, state.height, 0);
       break;
     case 2:
-      cropContext.transform(-1, 0, 0, -1, state.width, state.height);
+      context.transform(-1, 0, 0, -1, state.width, state.height);
       break;
     case 3:
-      cropContext.transform(0, -1, 1, 0, 0, state.width);
+      context.transform(0, -1, 1, 0, 0, state.width);
       break;
   }
-  cropContext.drawImage(state.source === "camera" ? video : canvas, 0, 0, state.width, state.height);
+  context.drawImage(state.source === "camera" ? video : canvas, 0, 0, state.width, state.height);
+}
+
+function frameChanged(before, after) {
+  if (!before || before.width !== after.width || before.height !== after.height) return true;
+  const original = before.data;
+  const current = after.data;
+  const stride = after.width * 4;
+  const difference = i => Math.max(
+    Math.abs(current[i] - original[i]),
+    Math.abs(current[i + 1] - original[i + 1]),
+    Math.abs(current[i + 2] - original[i + 2])
+  );
+  // Keep the test local to adjacent pixels so a small decimal point is not
+  // diluted by a large area of unchanged background.
+  for (let i = 0; i < current.length; i += 4) {
+    const change = difference(i);
+    if (change >= 22) return true;
+    if (change < 10) continue;
+    if ((i + 4) % stride !== 0 && difference(i + 4) >= 10) return true;
+    if (i + stride < current.length && difference(i + stride) >= 10) return true;
+  }
+  return false;
 }
 
 function fitPreview(target, source) {
@@ -702,14 +736,21 @@ function renderReading(result) {
   const value = result.value ?? "";
   const display = value ? value.replace(".", ",") : "—";
   const isLive = state.source === "camera";
-  if (value !== state.reading) state.repeat = 0;
-  if (isLive && value && result.videoTime !== state.videoTime) {
-    state.repeat += 1;
-    state.videoTime = result.videoTime;
+  if (!result.provisional) {
+    if (value !== state.reading) {
+      state.repeat = 0;
+      state.strongReads = 0;
+    }
+    if (isLive && value && result.videoTime !== state.videoTime) {
+      state.repeat += 1;
+      state.strongReads = result.score >= .90 ? state.strongReads + 1 : 0;
+      state.videoTime = result.videoTime;
+    }
+    state.reading = value;
+    state.stable = Boolean(value && (!isLive || state.repeat >= 3 || state.strongReads >= 2));
   }
-  state.reading = value;
-  state.stable = Boolean(value && (!isLive || state.repeat >= 3));
 
+  const confirmed = state.stable && !result.provisional;
   const suffix = unit();
   setText(elements.reading, display);
   elements.measure.style.setProperty("--reading-size", `min(65px, ${Math.round(330 / Math.max(5, display.length))}px)`);
@@ -723,10 +764,13 @@ function renderReading(result) {
   if (modelFailed) {
     signal = "uncertain";
     label = "Modèle indisponible";
-  } else if (state.stable) {
+  } else if (confirmed) {
     signal = "confirmed";
     label = isLive ? "Lecture stabilisée" : "Lecture reconnue";
-  } else if (state.reading) {
+  } else if (result.refreshing) {
+    signal = "uncertain";
+    label = "Actualisation…";
+  } else if (value) {
     signal = "uncertain";
     label = "Lecture à confirmer";
   } else if (result.multipleRows) {
@@ -741,34 +785,90 @@ function renderReading(result) {
   }
   elements["reading-badge"].dataset.state = signal;
   setText(elements["reading-status"], label);
-  elements.copy.disabled = !state.stable;
-  const nextAnnouncement = state.stable ? `${label} : ${display} ${suffix}`.trim() : "";
+  elements.copy.disabled = !confirmed;
+  const nextAnnouncement = confirmed ? `${label} : ${display} ${suffix}`.trim() : "";
   if (nextAnnouncement !== lastAnnouncement) {
     lastAnnouncement = nextAnnouncement;
     setText(elements.announcement, nextAnnouncement);
   }
 }
 
-async function readCurrentImage(force = true) {
-  if (modelFailed || (state.source === "camera" && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) return;
+function cancelLiveAnalysis() {
+  clearTimeout(liveTimer);
+  liveTimer = null;
+  if (liveFrameRequest !== null) video.cancelVideoFrameCallback(liveFrameRequest);
+  liveFrameRequest = null;
+}
+
+function scheduleLiveAnalysis() {
+  if (state.source !== "camera" || document.hidden || analyzing || modelFailed) return;
+  if (liveTimer !== null || liveFrameRequest !== null) return;
+  const interval = state.stable ? 220 : 85;
+  const delay = Math.max(0, lastCapture + interval - performance.now());
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    if (state.source !== "camera" || document.hidden || analyzing) return;
+    if (typeof video.requestVideoFrameCallback === "function") {
+      liveFrameRequest = video.requestVideoFrameCallback((_, metadata) => {
+        liveFrameRequest = null;
+        readCurrentImage(false, metadata.mediaTime);
+      });
+    } else {
+      readCurrentImage(false);
+    }
+  }, Math.max(delay, 30));
+}
+
+async function readCurrentImage(force = true, mediaTime) {
+  if (modelFailed) return;
+  const isLive = state.source === "camera";
+  if (isLive && (document.hidden || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)) {
+    scheduleLiveAnalysis();
+    return;
+  }
   if (analyzing) {
     pendingAnalysis ||= force;
     return;
   }
-  if (!force && state.source === "camera" && state.result?.videoTime === video.currentTime) return;
+  if (!force && isLive && state.result?.videoTime === (mediaTime ?? video.currentTime)) {
+    scheduleLiveAnalysis();
+    return;
+  }
 
+  cancelLiveAnalysis();
   analyzing = true;
   const revision = analysisRevision;
   try {
     await prepare();
     modelReady = true;
     if (revision !== analysisRevision) return;
+    const capturedTime = isLive ? mediaTime ?? video.currentTime : -1;
+    lastCapture = performance.now();
+    let snapshot = null;
+    if (isLive) {
+      captureCrop(probe, probeContext, 320, 132);
+      snapshot = probeContext.getImageData(0, 0, probe.width, probe.height);
+      if (state.stable && lastRecognition && !force) {
+        const changed = frameChanged(lastRecognition.snapshot, snapshot);
+        if (!changed && state.result.score >= .90 && lastCapture - lastRecognition.at < 2800) return;
+        if (changed) {
+          provisionalResult = { ...state.result, provisional: true, refreshing: true };
+          renderReading(provisionalResult);
+        }
+      }
+    }
     captureCrop();
     fitPreview(elements["crop-preview"], crop);
     setText(elements["crop-description"], `${crop.width} × ${crop.height} px`);
-    const capturedTime = state.source === "camera" ? video.currentTime : -1;
-    const result = await recognize(crop);
+    const result = await recognize(crop, isLive ? candidate => {
+      if (revision !== analysisRevision || candidate.value === state.reading) return;
+      if (state.stable && candidate.value === state.reading.replace(".", "")) return;
+      provisionalResult = { ...candidate, provisional: true };
+      renderReading(provisionalResult);
+    } : undefined);
     if (revision !== analysisRevision) return;
+    provisionalResult = null;
+    lastRecognition = snapshot ? { snapshot, at: performance.now() } : null;
     state.result = { ...result, videoTime: capturedTime };
     renderReading(state.result);
     drawDiagnostics(result);
@@ -777,6 +877,7 @@ async function readCurrentImage(force = true) {
   } catch (error) {
     modelFailed = true;
     modelReady = false;
+    provisionalResult = null;
     elements["retry-ocr"].hidden = false;
     setText(elements["zones-description"], "Impossible de charger PaddleOCR");
     setText(elements["result-description"], "Relancez le chargement");
@@ -788,6 +889,8 @@ async function readCurrentImage(force = true) {
     if (pendingAnalysis) {
       pendingAnalysis = false;
       readCurrentImage();
+    } else {
+      scheduleLiveAnalysis();
     }
   }
 }
@@ -918,7 +1021,8 @@ elements.photo.addEventListener("change", () => {
   importPhoto(file);
 });
 elements["unit-select"].addEventListener("change", () => {
-  if (state.result) renderReading(state.result);
+  const result = provisionalResult ?? state.result;
+  if (result) renderReading(result);
 });
 elements.copy.addEventListener("click", async () => {
   if (!state.stable) return;
@@ -959,7 +1063,8 @@ window.addEventListener("pagehide", () => {
 
 if (window.ResizeObserver) new ResizeObserver(layoutScene).observe(elements.viewport);
 else window.addEventListener("resize", layoutScene);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) cancelLiveAnalysis();
+  else if (state.source === "camera") readCurrentImage();
+});
 showDemo();
-setInterval(() => {
-  if (state.source === "camera" && !document.hidden) readCurrentImage(false);
-}, 500);
